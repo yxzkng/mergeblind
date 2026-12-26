@@ -27,7 +27,7 @@ METHOD = re.compile(r"""(?:['"]?method['"]?)\s*:\s*['"]([a-zA-Z]+)['"]""", re.I)
 def endpoint(method, path):
     if not path.startswith("/") or path.startswith("//"):
         return None
-    route = re.split(r"[?#]", path, 1)[0]
+    route = re.split(r"[?#]", path, maxsplit=1)[0]
     route = "/".join("{}" if PARAM.fullmatch(x) else x for x in route.split("/"))
     if "$" in route or " " in route:
         return None

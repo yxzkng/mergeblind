@@ -10,9 +10,11 @@ def evidence(ref, path, fact, role):
     return dict(ref=ref, path=path, line=fact.line, role=role)
 
 
-def compare(a, b, left, right, merged):
+def compare(a, b, left, right, merged, base=None):
     for (kind, key), items in sorted(merged.items()):
         if kind == "request" and ("route", key) not in merged:
+            if base is not None and (("route", key) not in base or ("request", key) in base):
+                continue
             for x, y, provider, consumer in [(a, b, left, right), (b, a, right, left)]:
                 # x still provides a route and adds its first caller. y removes the route.
                 if (("route", key) not in provider or ("request", key) not in provider
@@ -20,10 +22,18 @@ def compare(a, b, left, right, merged):
                     continue
                 path, fact = provider[("request", key)][0]
                 old, route = provider[("route", key)][0]
+                sites = [evidence(x, path, fact, "New caller"),
+                         evidence(x, old, route, "Previous handler")]
+                candidates = [(p, f) for (k, endpoint), entries in consumer.items()
+                              if k == "route" and endpoint.split()[0] == key.split()[0]
+                              and (k, endpoint) not in provider
+                              for p, f in entries if p == old]
+                if len(candidates) == 1:
+                    p, f = candidates[0]
+                    sites.append(evidence(y, p, f, "Possible replacement · " + f.key))
                 yield dict(rule="orphan-request", key=key,
                            summary=f"{x} calls an endpoint missing from {y} and the merge.",
-                           evidence=[evidence(x, path, fact, "Caller"),
-                                     evidence(x, old, route, "Last visible handler")],
+                           evidence=sites,
                            fix="Align the caller with the new route or restore a compatible handler.")
         elif kind in {"flyway", "alembic"}:
             one, two = left.get((kind, key), []), right.get((kind, key), [])
@@ -95,8 +105,9 @@ def scan(root, refs, scope=""):
             tree, conflicts = merge(run, x, y)
             issues = []
             if tree:
+                base = run("merge-base", x, y).stdout.decode().strip()
                 issues = list(compare(a, b, index.snapshot(x), index.snapshot(y),
-                                      index.snapshot(tree)))
+                                      index.snapshot(tree), index.snapshot(base)))
             status = "conflict" if not tree else "risk" if issues else "clear"
             pairs.append(dict(left=a, right=b, status=status, conflicts=conflicts, issues=issues))
     return dict(schema=1, refs=refs, scope=scope, pairs=pairs, skipped=sorted(index.skipped))
