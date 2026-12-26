@@ -48,3 +48,32 @@ class RepoTest(unittest.TestCase):
         right = self.commit("app.py", "x = 1\n")
         with sandbox(self.root) as run:
             self.assertEqual(merge(run, left, right), (None, ["app.py"]))
+
+    def test_worktree_scan_preserves_dirty_state(self):
+        from mergeblind.engine import scan
+        from mergeblind.repo import ScanError
+        self.commit("server.py", '@app.get("/v1")\ndef f(): pass')
+        self.git("switch", "-c", "client")
+        self.commit("client.ts", 'fetch("/v1")')
+        other = self.root.parent / (self.root.name + "-main")
+        self.git("worktree", "add", str(other), "main")
+        self.addCleanup(self.git, "worktree", "remove", str(other))
+        (other / "server.py").write_text('@app.get("/v2")\ndef f(): pass')
+        git(other, "commit", "-am", "Move route")
+        (self.root / "client.ts").write_text('fetch("/v2")')
+        self.git("add", ".")
+        (self.root / "app.py").write_text("dirty")
+        before = self.git("status", "--porcelain")
+        refs = worktrees(self.root)
+        pair, = scan(self.root, refs)["pairs"]
+        self.assertEqual(pair["status"], "risk")
+        self.assertEqual(self.git("status", "--porcelain"), before)
+        with self.assertRaises(ScanError):
+            scan(self.root, refs, "typo/")
+
+    def test_skipped_files(self):
+        from mergeblind.engine import scan
+        a = resolve(self.root, "HEAD")
+        b = self.commit("broken.py", "def broken(")
+        report = scan(self.root, {"base": a, "bad": b})
+        self.assertEqual(report["skipped"], ["broken.py"])

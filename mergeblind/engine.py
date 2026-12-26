@@ -99,6 +99,8 @@ def scan(root, refs, scope=""):
         raise ScanError("Need two distinct ref names or at least two checked-out worktrees.")
     pairs = []
     with sandbox(root) as run:
+        if scope and not any(next(sources(run, ref, scope), None) for ref in refs.values()):
+            raise ScanError("No supported files under " + scope)
         index = Index(run, scope)
         for a, b in combinations(refs, 2):
             x, y = refs[a], refs[b]
