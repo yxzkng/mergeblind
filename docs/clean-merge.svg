@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="388" viewBox="0 0 1000 388" role="img" aria-labelledby="title desc">
+<title id="title">Two passing branches. One missing endpoint.</title>
+<desc id="desc">A server moves to v2. A client starts calling v1. Git can merge the files, but the newly added client loses its handler.</desc>
+<rect width="1000" height="388" rx="16" fill="#172522"/>
+<g font-family="ui-monospace, SFMono-Regular, Consolas, monospace" fill="#f4f3ed">
+<text x="40" y="48" font-size="16" font-weight="bold" letter-spacing="2">MERGEBLIND  /  01</text>
+<text x="960" text-anchor="end" y="48" font-size="16" fill="#9bd9c2">GIT MERGE   ✓ CLEAN</text>
+<path stroke="#43554c" d="M40 70 H960"/>
+<g fill="none" stroke-width="3">
+<path stroke="#90ddbd" d="M46 210 H70 Q94 210 94 186 V152 Q94 132 116 132 H145 M545 132 H583 Q607 132 607 156 V186 Q607 210 633 210 H666"/>
+<path stroke="#ecb387" d="M46 210 H70 Q94 210 94 234 V268 Q94 288 116 288 H145 M545 288 H583 Q607 288 607 264 V234 Q607 210 633 210 H666"/>
+</g>
+<circle cx="46" cy="210" r="8" fill="#f4f3ed"/><circle cx="145" cy="132" r="7" fill="#90ddbd"/><circle cx="145" cy="288" r="7" fill="#ecb387"/>
+<g font-size="17"><text x="172" y="121" fill="#90ddbd">api-v2 · orders.py</text>
+<text x="172" y="277" fill="#ecb387">mobile · order.ts</text></g>
+<g font-size="22" font-weight="bold"><text x="172" y="155">MOVE  /v1/… → /v2/…</text>
+<text x="172" y="311">CALL  /v1/orders/{id}</text></g>
+<rect x="659" y="119" width="301" height="182" rx="8" fill="#ffdaca"/>
+<g fill="#762415"><text x="681" y="155" font-size="15" letter-spacing="1">!  ORPHAN REQUEST</text>
+<text x="681" y="206" font-size="29" font-weight="bold">No handler</text>
+<text x="681" y="239" font-size="18">GET /v1/orders/{id}</text><text x="681" y="273" font-size="15">web/order.ts:2</text></g>
+</g></svg>
