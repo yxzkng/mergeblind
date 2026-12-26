@@ -6,6 +6,7 @@ from pathlib import Path
 
 from .demo import demo
 from .engine import scan
+from .report import render
 from .repo import ScanError, resolve, worktrees
 
 
@@ -42,6 +43,7 @@ def main(argv=None):
     check.add_argument("--worktrees", action="store_true", help="Use all checked-out HEADs")
     example = sub.add_parser("demo", help="Create and scan four disposable branches")
     for command in (check, example):
+        command.add_argument("--html", type=Path, help="Create a new offline HTML report")
         command.add_argument("--json", action="store_true", help="Write JSON to stdout")
         command.add_argument("--fail", action="store_true", help="Exit 1 for risk, conflict or skips")
     args = parser.parse_args(argv)
@@ -57,6 +59,9 @@ def main(argv=None):
             if ".." in scope.split("/") or args.scope.startswith("/"):
                 parser.error("Use a repository-relative directory.")
             result = scan(args.repo, refs, scope + "/" if scope else "")
+        if args.html:
+            with args.html.open("x", encoding="utf-8") as output:
+                output.write(render(result))
         print(json.dumps(result, indent=2) if args.json else clean(plain(result)))
         blocked = result["skipped"] or any(p["status"] != "clear" for p in result["pairs"])
         return int(args.fail and bool(blocked))
