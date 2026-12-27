@@ -1,5 +1,7 @@
 # MergeBlind
 
+[![Tests](https://github.com/yxzkng/mergeblind/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/yxzkng/mergeblind/actions/workflows/test.yml)
+
 **Git merged it cleanly. Does the endpoint still exist?**
 
 One branch moves an API. Another adds a caller to the old path. Neither branch is broken on its own. Git sees edits to different files. MergeBlind shows you the request that loses its handler when those branches meet.

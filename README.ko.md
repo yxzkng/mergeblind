@@ -1,5 +1,7 @@
 # MergeBlind
 
+[![테스트](https://github.com/yxzkng/mergeblind/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/yxzkng/mergeblind/actions/workflows/test.yml)
+
 **Git은 충돌 없이 합쳤는데, 새로 추가한 API 호출이 왜 404를 반환할까?**
 
 서버 브랜치는 주문 조회 API를 v2로 옮겼고, 모바일 브랜치는 v1을 호출하는 영수증 화면을 만들었습니다. 두 브랜치에서는 각각 잘 동작합니다. 수정한 파일도 달라서 Git이 그대로 병합합니다. 문제는 병합한 뒤에야 드러납니다.
