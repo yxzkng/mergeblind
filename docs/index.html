@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MergeBlind · Interactive PR demo</title>
+<meta name="description" content="Merge two individually clean pull requests. See how an API, TypeScript call, migration or environment variable breaks, then fix it.">
+<link rel="icon" href="play/mark.svg">
+<link rel="stylesheet" href="play/app.css">
+<script defer src="play/scenarios.js"></script>
+<script defer src="play/app.js"></script>
+</head>
+<body>
+<header><nav>
+  <a class="brand" href="https://github.com/yxzkng/mergeblind"><img src="play/mark.svg" alt="" width="32" height="32">MergeBlind</a>
+  <span class="version">v0.6.0</span>
+  <button id="language" type="button">한국어</button>
+  <a class="github" href="https://github.com/yxzkng/mergeblind"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M8 0a8 8 0 0 0-2.53 15.59c.4.07.55-.17.55-.39v-1.49c-2.22.48-2.69-1.07-2.69-1.07-.36-.92-.89-1.17-.89-1.17-.73-.5.05-.49.05-.49.8.06 1.22.82 1.22.82.71 1.22 1.87.87 2.33.67.07-.52.28-.87.51-1.07-1.78-.2-3.65-.89-3.65-3.96 0-.88.31-1.59.82-2.15-.08-.2-.35-1.01.08-2.12 0 0 .67-.22 2.2.82a7.7 7.7 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.43 1.11.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.08-1.87 3.75-3.66 3.95.29.25.54.74.54 1.5v2.31c0 .22.15.46.55.39A8 8 0 0 0 8 0Z"/></svg>GitHub</a>
+</nav></header>
+<main>
+  <h1 id="title">Can these PRs merge safely?</h1>
+  <p id="intro">Two agents changed different files. See what happens when their branches meet.</p>
+  <noscript>Enable JavaScript for the interactive demo, or run python3 -m mergeblind demo locally.</noscript>
+  <div id="cases" role="group" aria-label="Scenarios"></div>
+  <div id="stage">
+    <div class="pair" id="pair"></div>
+    <svg class="rails" viewBox="0 0 1000 82" preserveAspectRatio="none" aria-hidden="true">
+      <path d="M244 0V17Q244 40 268 40H477Q500 40 500 64V82" />
+      <path d="M756 0V17Q756 40 732 40H523Q500 40 500 64V82" />
+    </svg>
+    <section id="outcome" aria-live="polite" aria-atomic="true"></section>
+    <div class="actions">
+      <button id="run"><svg width="21" height="21" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="6" cy="5" r="3"/><circle cx="18" cy="5" r="3"/><circle cx="12" cy="19" r="3"/><path d="M6 8c0 5 6 2 6 8m6-8c0 5-6 2-6 8"/></svg><span id="runText">Simulate merge</span></button>
+      <button id="reset" hidden>Reset</button>
+    </div>
+  </div>
+  <p id="note"></p>
+  <footer><a id="install" href="https://github.com/yxzkng/mergeblind#review-pull-requests">Install the GitHub Action</a>
+    <a id="source" href="https://github.com/yxzkng/mergeblind/blob/main/tools/build_demo.py">View demo source</a></footer>
+</main>
+</body>
+</html>
