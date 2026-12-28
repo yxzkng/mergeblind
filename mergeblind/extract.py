@@ -4,7 +4,6 @@ import re
 from pathlib import PurePosixPath
 from typing import NamedTuple
 
-
 from .syntax import javascript_calls, spring_routes
 
 

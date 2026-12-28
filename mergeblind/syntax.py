@@ -91,6 +91,24 @@ def fetch_method(args):
     return method
 
 
+def skip_type_arguments(tokens, start):
+    """Recognize a bounded TypeScript generic before an Axios call."""
+    if start >= len(tokens) or tokens[start].text != "<":
+        return start
+    depth = 0
+    for j in range(start, min(start + 64, len(tokens))):
+        text = tokens[j].text
+        if text == "<":
+            depth += 1
+        elif text == ">":
+            depth -= 1
+            if depth == 0:
+                return j + 1
+        elif text in {";", "=", "&&", "||"}:
+            break
+    return start
+
+
 def javascript_calls(source):
     pending = [groups(source, javascript=True)]
     while pending:
@@ -98,21 +116,27 @@ def javascript_calls(source):
         for i, token in enumerate(tokens):
             if token.children:
                 pending.append(token.children)
-            if i and tokens[i-1].text == ".":
-                continue
             owner = token.text
+            if i and tokens[i - 1].text == ".":
+                if owner != "fetch" or i < 2 or tokens[i - 2].text not in {"window", "globalThis"}:
+                    continue
             if owner == "fetch":
                 j = i + 1
-            elif owner in {"app", "router", "axios"} and i+2 < len(tokens) and tokens[i+1].text == ".":
-                verb = tokens[i+2].text.upper()
+            elif owner in {"app", "router", "axios"} and i + 2 < len(tokens) and tokens[i + 1].text == ".":
+                verb = tokens[i + 2].text.upper()
                 if verb not in {"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"}:
                     continue
                 j = i + 3
+                if owner == "axios":
+                    j = skip_type_arguments(tokens, j)
             else:
                 continue
             if j >= len(tokens) or tokens[j].text != "(":
                 continue
             args = arguments(tokens[j].children)
+            # Express app.get(name) with no handler reads an application setting.
+            if owner in {"app", "router"} and len(args) < 2:
+                continue
             path = string(args[0]) if args else None
             if not path:
                 continue
@@ -157,10 +181,10 @@ def spring_routes(source):
                 yield from scan(token.children, pending if pending is not None else [""], False)
                 pending, in_class = None, False
             elif token.text == "@" and i + 1 < len(tokens):
-                name = tokens[i+1].text
+                name = tokens[i + 1].text
                 if name not in MAPPINGS and name != "RequestMapping":
                     continue
-                args = tokens[i+2] if i+2 < len(tokens) else None
+                args = tokens[i + 2] if i + 2 < len(tokens) else None
                 paths, method = mapping_args(args.children if args and args.text == "(" else ())
                 if name == "RequestMapping" and top and not method:
                     pending = paths

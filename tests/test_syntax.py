@@ -78,3 +78,13 @@ class Syntax(unittest.TestCase):
     def test_unbalanced_call_is_not_a_fact(self):
         with self.assertRaises(SyntaxError):
             self.keys('fetch("/bad", {headers: {})')
+
+    def test_browser_fetch_and_generic_axios(self):
+        source = """
+        window.fetch('/one')
+        globalThis.fetch('/two', {method: 'post'})
+        cache.fetch('/not-http')
+        axios.get<Page<Row[]>>('/orders')
+        app.get('/setting')
+        """
+        self.assertEqual(self.keys(source), ["GET /one", "POST /two", "GET /orders"])
