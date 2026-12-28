@@ -1,0 +1,22 @@
+Version 5.9.3
+named removal · removed-function
+alias removal · removed-function
+namespace removal · removed-function
+default removal · removed-function
+export list removal · removed-function
+required addition · incompatible-call
+parameter removed · incompatible-call
+optional made required · incompatible-call
+default removed · incompatible-call
+rest removed · incompatible-call
+generic call · incompatible-call
+nested argument · incompatible-call
+optional addition · compatible
+default addition · compatible
+rest addition · compatible
+optional supplied · compatible
+rest compatible · compatible
+rename parameter · compatible
+local shadow · compatible
+comment only · compatible
+Matched 20 cases in both orders. {'removed-function': 5, 'incompatible-call': 7}, compatible=8
