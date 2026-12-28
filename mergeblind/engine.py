@@ -255,7 +255,9 @@ def scan(root, refs, scope=""):
                 skipped = set().union(*(s.skipped for s in snapshots))
                 all_skipped.update(skipped)
                 counts = Counter()
-                for (kind, _), facts in merged.items():
+                for (kind, key), facts in merged.items():
+                    if kind == "call" and not any(("function", key) in s for s in snapshots):
+                        continue
                     counts[kind] += len(facts)
                 coverage = dict(files=merged.file_count - len(merged.skipped),
                                 routes=counts["route"], requests=counts["request"],
@@ -267,7 +269,7 @@ def scan(root, refs, scope=""):
                     status = "risk"
                 elif skipped or notes:
                     status = "partial"
-                elif not any(k != "binding" for snapshot in snapshots for k, _ in snapshot):
+                elif not any(k not in {"binding", "call"} for s in snapshots for k, _ in s):
                     status = "unknown"
                     notes.add("No supported contracts found in the four snapshots.")
                 else:

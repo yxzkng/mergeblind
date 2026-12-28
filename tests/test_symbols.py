@@ -139,3 +139,9 @@ class Integration(unittest.TestCase):
         self.branches({"m.py": "def f(): pass", "use.py": "from m import f\nf( "},
                       {"m.py": ""}, {"use.py": "from m import f\nf()"})
         self.check("partial")
+
+    def test_external_imports_do_not_claim_function_coverage(self):
+        self.branches({"m.py": "import math"}, {"m.py": "import math\nmath.sqrt(9)"},
+                      {"use.py": "from sys import exit\nexit()"})
+        pair = self.check("unknown")
+        self.assertEqual(pair["coverage"]["calls"], 0)

@@ -12,6 +12,7 @@ def coverage_text(pair):
         return ""
     return "Merged tree · " + " · ".join(
         f"{count} {(key[:-1] if count == 1 else key).replace('_', ' ')}" for key, count in info.items()
+        if count or key == "files"
     )
 
 

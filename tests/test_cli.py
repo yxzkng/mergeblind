@@ -26,6 +26,15 @@ class CliTest(unittest.TestCase):
         self.assertEqual(pairs[0]["issues"][0]["evidence"][-1]["ref"], "api-v2")
         self.assertEqual(pairs[1]["issues"][0]["rule"], "flyway-version")
 
+    def test_contract_demo(self):
+        status, data, err = self.invoke("demo", "--contracts", "--json")
+        self.assertEqual(status, 0, err)
+        risk, first, second = json.loads(data)["pairs"]
+        self.assertEqual([risk["status"], first["status"], second["status"]],
+                         ["risk", "clear", "clear"])
+        self.assertEqual({i["rule"] for i in risk["issues"]},
+                         {"removed-function", "incompatible-call", "removed-env-key"})
+
     def test_report(self):
         data = demo()
         data["pairs"][0]["issues"][0]["key"] = "<script>alert(1)</script>"
