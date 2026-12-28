@@ -2,7 +2,13 @@
 
 [![Tests](https://github.com/yxzkng/mergeblind/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/yxzkng/mergeblind/actions/workflows/test.yml)
 
-**Git merged it cleanly. Does the endpoint still exist?**
+**Your AI agents write code in parallel. Who checks if their changes work together?**
+
+Catch breaking changes across branches before you merge. No LLM. No API keys. No setup.
+
+**[Try the interactive demo](https://yxzkng.github.io/mergeblind/)** · [GitHub Marketplace](https://github.com/marketplace/actions/mergeblind) · [Check open PRs](#review-pull-requests)
+
+The browser demo replays four real Git scenarios with no installation. To scan your own repository, use the GitHub Action or local CLI below.
 
 One branch moves an API. Another adds a caller to the old path. Neither branch is broken on its own. Git sees edits to different files. MergeBlind shows you the request that loses its handler when those branches meet.
 
@@ -49,13 +55,28 @@ The email branch calls `receipt(order)`, calls `total(order)` and reads `MAIL_HO
 
 [See the three findings from PR #1](docs/pull-request.md) · [Live bot comment](https://github.com/yxzkng/mergeblind/pull/1#issuecomment-8157798975)
 
-Copy [this workflow](.github/workflows/mergeblind.yml) to `.github/workflows/mergeblind.yml`. The pinned action analyzes the PR head and target commits from the event. It writes a job summary and updates a single comment with links to the source lines and suggested fixes.
+**New in v0.6.0 · Compare open PRs.** PR #12 retires a route. PR #15 starts calling it. Both look fine against main. When #15 opens, MergeBlind compares it with main and with #12, then links the exact commits and lines in one report.
 
-- **Comment policy** · `comment: always` is enabled here. The default `findings` avoids a first comment on clear scans and updates prior warnings when resolved. Use `never` for summary only.
+Copy [the full workflow](.github/workflows/mergeblind.yml) to your repository, or add this step after checkout with `fetch-depth: 0`.
+
+```yaml
+- uses: yxzkng/mergeblind@v0.6.0
+  with:
+    open-pr-limit: 10
+    comment: findings
+    fail-on: never
+```
+
+- **Selection** · `open-pr-limit` accepts 0–50. The default 0 keeps base-only behavior. A positive value selects the most recently updated open PRs targeting the same branch, including drafts. Each peer is compared with the triggering head once. Peers are never compared with one another in this run.
+- **Permissions** · Use `pull_request`, full history, `contents: read` and `pull-requests: read` for summary only. To update one comment on the triggering PR, grant `pull-requests: write`. MergeBlind never comments on peers.
+- **Coverage** · The Action reads the GitHub list API and scans exact commits available in the checkout. Missing heads (often forks), failed lookups and peers beyond the limit are reported as gaps. The report is a snapshot. Peer updates do not refresh old comments on other PRs.
+- **Outputs** · `peers` counts other PRs compared. `findings` sums issues across comparisons. Combined `status` uses the first applicable value in `risk`, `conflict`, `partial`, `unknown`, `clear` order. A gap counts as partial coverage.
+
+- **Comment policy** · The default `findings` avoids a first comment on clear scans and updates prior warnings when resolved. Use `never` for summary only.
 - **Merge policy** · The default `fail-on: never` is advisory. Use `risk` for findings and conflicts or `non-clear` to also fail on incomplete or unknown coverage. Require the check in your branch rules to block merges.
 - **Access** · Use `pull_request`, full history and the built-in token. Fork and Dependabot PRs use the job summary. No personal token or external service is required.
 
-This checks interactions between branches. When the PR already contains the target tip, there are no independent target changes to compare. A push to the target alone does not trigger this workflow. GitHub may skip `pull_request` workflows when there is a Git conflict.
+This checks interactions between branches. When the PR already contains the target tip, there are no independent target changes to compare, but peer checks can still find risks. A push to the target alone does not trigger this workflow. GitHub may skip `pull_request` workflows when there is a Git conflict.
 
 ## Check your own branches
 
@@ -135,7 +156,7 @@ Environment readers include Python `os.environ["KEY"]`, `os.getenv("KEY")` and `
 | `partial` | Files were skipped or a handler or function binding was ambiguous. Try `--scope` on the service containing both ends. |
 | `unknown` | No supported contracts found in any of the four snapshots. |
 
-- **0.5 JSON** keeps schema 2. Each pair has `notes`, `skipped` across four snapshots and `coverage` for the merged tree (`null` for conflicts). Counters include `functions`, `calls`, `env_keys` and `env_reads`. Python and web calls count only when a corresponding function was seen in at least one snapshot. The top-level `skipped` combines all pairs.
+- **0.6 JSON** keeps schema 2. Each pair has `notes`, `skipped` across four snapshots and `coverage` for the merged tree (`null` for conflicts). Counters include `functions`, `calls`, `env_keys` and `env_reads`. Python and web calls count only when a corresponding function was seen in at least one snapshot. The top-level `skipped` combines all pairs.
 - Exit `0` means the scan finished. With `--fail`, any pair other than `clear` returns `1`. Invalid input or execution failure returns `2`.
 - `--html` creates a new offline file. It refuses to overwrite an existing path. Review branch names, routes and paths before sharing reports.
 

@@ -15,3 +15,9 @@ For a new rule, add a positive case and a similar case that **must stay quiet**.
 Run `python3 -m unittest discover -v` and `python3 -m mergeblind demo` before submitting. The test suite uses temporary Git repositories. Run `python3 -m mergeblind demo --contracts` to review the function and environment checks. The [release benchmark](benchmarks/) is a separate, optional check using unpacked source snapshots.
 
 For JS and TypeScript changes, run `python3 -m mergeblind demo --web` and the [compiler comparison](benchmarks/typescript.md). Add a matching negative control for each supported syntax form.
+
+## Open PRs and the browser demo
+
+Run `python3 -m unittest tests.test_peers` to exercise the GitHub adapter with local branches and a simulated pull request list. The adapter never checks out other PRs.
+
+Run `python3 -m tools.build_demo` from the repository root to rebuild the four scenarios. Each case compares both heads with the common base, then tests the original and corrected merge. Open `docs/index.html` directly in a browser. The page replays the generated evidence without connecting to a server. Commit `docs/play/scenarios.js` with fixture changes. The test suite checks for drift.

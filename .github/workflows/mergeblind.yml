@@ -20,7 +20,8 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: yxzkng/mergeblind@f493234a62f25365cb6e37d7bdc45294d860f232 # 0.5.0
+      - uses: yxzkng/mergeblind@0b9fbd39df7fc2511e2ef58ae1881976849b28dc # 0.6.0 engine
         with:
-          comment: always
+          open-pr-limit: 10
+          comment: findings
           fail-on: never

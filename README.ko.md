@@ -2,7 +2,11 @@
 
 [![테스트](https://github.com/yxzkng/mergeblind/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/yxzkng/mergeblind/actions/workflows/test.yml)
 
-**Git은 충돌 없이 합쳤는데, 새로 추가한 API 호출이 왜 404를 반환할까?**
+**AI 에이전트가 코드를 동시에 작성하면, 그 변경들이 함께 작동하는지는 누가 확인할까요?**
+
+병합 전에 브랜치 간 호환성 문제를 찾아보세요. LLM과 API 키가 필요 없고, 웹 데모는 설치 없이 실행됩니다.
+
+**[웹 데모 체험하기](https://yxzkng.github.io/mergeblind/?lang=ko)** · [GitHub Marketplace](https://github.com/marketplace/actions/mergeblind) · [열린 PR 교차 검사](#pr-자동-리뷰)
 
 서버 브랜치는 주문 조회 API를 v2로 옮겼고, 모바일 브랜치는 v1을 호출하는 영수증 화면을 만들었습니다. 두 브랜치에서는 각각 잘 동작합니다. 수정한 파일도 달라서 Git이 그대로 병합합니다. 문제는 병합한 뒤에야 드러납니다.
 
@@ -44,13 +48,28 @@ python3 -m mergeblind demo --web
 
 [첫 PR에서 탐지한 문제 3건과 재현 방법](docs/pull-request.md) · [실제 봇 댓글](https://github.com/yxzkng/mergeblind/pull/1#issuecomment-8157798975)
 
-[워크플로 파일](.github/workflows/mergeblind.yml)을 프로젝트의 `.github/workflows/mergeblind.yml`에 복사하세요. PR과 대상 브랜치의 커밋을 비교해 문제를 일으킨 코드와 수정 방법을 보여 줍니다. 다음 커밋을 올리면 기존 댓글을 갱신합니다.
+**v0.6.0부터 열린 PR끼리도 비교합니다.** 예를 들어 #12가 API를 삭제하고 #15가 그 API를 호출하면, 두 PR 모두 main과 비교할 때는 문제가 안 보일 수 있습니다. 아래 설정으로 #15를 검사하면 main과의 비교 결과에 #12와의 비교 결과가 추가됩니다.
 
-- 이 저장소는 `comment: always`로 설정했습니다. 기본값 `findings`는 첫 검사에 문제가 없으면 댓글을 남기지 않고, 이전 경고가 해결되면 기존 댓글을 갱신합니다. `never`는 작업 요약만 남깁니다.
+[예제 워크플로](.github/workflows/mergeblind.yml)를 복사하거나, 전체 이력을 가져오는 checkout 단계 다음에 아래 단계를 추가하세요.
+
+```yaml
+- uses: yxzkng/mergeblind@v0.6.0
+  with:
+    open-pr-limit: 10
+    comment: findings
+    fail-on: never
+```
+
+- `open-pr-limit`은 최근 업데이트된 같은 대상 브랜치의 열린 PR을 최대 50개까지 비교합니다. 초안도 포함합니다. 기본값 0은 기존 대상 브랜치 검사만 실행합니다.
+- 실행을 시작한 PR만 각 상대와 비교하며 다른 PR에 댓글을 쓰지 않습니다. 다른 PR이나 대상 브랜치만 바뀌어도 기존 결과가 자동 갱신되지는 않습니다. 표에 표시된 커밋을 확인하세요.
+- 전체 이력이 필요합니다. `contents: read`와 `pull-requests: read`는 작업 요약에 충분하고, 댓글에는 `pull-requests: write`가 필요합니다. 포크 등 로컬에 없는 커밋, API 조회 실패, 한도 초과는 누락으로 표시합니다.
+- `peers`는 실제 비교한 다른 PR 수이고, `findings`는 조합별 탐지 건수의 합입니다. 통합 상태 우선순위는 `risk`, `conflict`, `partial`, `unknown`, `clear`입니다. 누락은 최소 `partial`로 처리합니다.
+
+- 기본값 `findings`는 첫 검사에 문제가 없으면 댓글을 남기지 않고, 이전 경고가 해결되면 기존 댓글을 갱신합니다. `never`는 작업 요약만 남깁니다.
 - 기본값 `fail-on: never`는 결과만 알립니다. `risk`는 탐지된 문제나 Git 충돌이 있을 때, `non-clear`는 분석이 불완전하거나 지원 대상이 없을 때도 검사를 실패 처리합니다. 실제 병합을 차단하려면 저장소 규칙에서 필수 검사로 지정하세요.
 - 기본 제공 토큰을 사용합니다. 외부 포크와 Dependabot PR은 GitHub Actions 작업 요약에서 결과를 볼 수 있습니다.
 
-두 브랜치가 갈라진 뒤 각각 수정한 내용의 상호작용을 검사합니다. PR이 대상 브랜치의 최신 커밋을 이미 포함하면 비교할 독립적인 변경이 없습니다. 대상 브랜치에만 푸시하면 자동으로 재실행되지 않습니다. Git 충돌이 있는 PR에서는 GitHub가 워크플로를 실행하지 않을 수 있습니다.
+두 브랜치가 갈라진 뒤 각각 수정한 내용의 상호작용을 검사합니다. PR이 대상 브랜치의 최신 커밋을 포함하면 대상과의 비교에는 독립적인 변경이 없지만, 다른 PR과의 비교는 여전히 유효합니다. 대상 브랜치에만 푸시하면 자동으로 재실행되지 않습니다. Git 충돌이 있는 PR에서는 GitHub가 워크플로를 실행하지 않을 수 있습니다.
 
 ## 내 저장소 검사하기
 
@@ -109,7 +128,7 @@ Python은 저장소 루트나 최상위 `src/`를 기준으로 모듈과 함수�
 | `partial` | 분석하지 못한 파일이 있거나 API 경로나 함수 정의가 모호합니다. 가능하면 서버와 호출 코드가 함께 있는 폴더로 `--scope`를 좁히세요. |
 | `unknown` | 네 스냅샷 모두에서 지원하는 검사 대상을 인식하지 못했습니다. |
 
-**0.5 JSON 안내** · 스키마 버전 2를 유지합니다. 각 조합의 `coverage`에 함수 수 `functions`, 로컬 함수와 연결된 호출 수 `calls`, 예시 설정 키 수 `env_keys`, 환경변수 읽기 수 `env_reads`가 표시됩니다. 함수와 호출 수에는 JS·TS도 포함됩니다. Git 충돌 시 `coverage`는 `null`입니다.
+**0.6 JSON 안내** · 스키마 버전 2를 유지합니다. 각 조합의 `coverage`에 함수 수 `functions`, 로컬 함수와 연결된 호출 수 `calls`, 예시 설정 키 수 `env_keys`, 환경변수 읽기 수 `env_reads`가 표시됩니다. 함수와 호출 수에는 JS·TS도 포함됩니다. Git 충돌 시 `coverage`는 `null`입니다.
 
 ## 구현과 한계
 
