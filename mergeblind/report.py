@@ -1,13 +1,30 @@
 """A portable single-file report. All repository-derived values are text."""
 from html import escape as esc
 
-LABELS = {"risk": "Review", "clear": "Clear", "conflict": "Git conflict"}
+LABELS = {"risk": "Review", "conflict": "Git conflict", "partial": "Partial",
+          "unknown": "Unknown", "clear": "Clear"}
+SYMBOLS = {"risk": "!", "clear": "✓", "conflict": "×", "partial": "~", "unknown": "?"}
+
+
+def coverage_text(pair):
+    info = pair.get("coverage")
+    if not info:
+        return ""
+    return "Merged tree · " + " · ".join(
+        f"{count} {key[:-1] if count == 1 else key}" for key, count in info.items()
+    )
 
 
 def render_pair(pair, number):
     state = pair["status"]
     title = f'{esc(pair["left"])} <span>+</span> {esc(pair["right"])}'
     body = []
+    if pair.get("coverage"):
+        body.append(f"<small>{esc(coverage_text(pair))}</small>")
+    body.extend(f"<p>{esc(note)}</p>" for note in pair.get("notes", []))
+    if pair.get("skipped"):
+        paths = ", ".join(map(esc, pair["skipped"]))
+        body.append(f"<p>Skipped in at least one snapshot · {paths}</p>")
     for issue in pair["issues"]:
         rows = "".join(
             f'<tr><td>{esc(s["ref"])}</td><td><code>{esc(s["path"])}:{s["line"]}</code>'
@@ -42,16 +59,16 @@ def render(report):
             n, pair = lookup[min(i, j), max(i, j)]
             state = pair["status"]
             label = f'{esc(name)} + {esc(other)} / {LABELS[state]}'
-            symbol = {"clear": "✓", "risk": "!", "conflict": "×"}[state]
+            symbol = SYMBOLS[state]
             cells.append(f'<a class="{state}" title="{label}" aria-label="{label}" href="#pair-{n}">{symbol}</a>')
     notes = ""
     if report["skipped"]:
         notes = "<details><summary>Incomplete coverage · skipped files</summary>" + \
                 "<br>".join(map(esc, report["skipped"])) + "</details>"
     counters = "".join(f'<span class="{key} flag">{sum(p["status"] == key for p in pairs)} {label}</span>'
-                       for key, label in LABELS.items())
+                       for key, label in LABELS.items() if any(p["status"] == key for p in pairs))
     cards = "".join(render_pair(p, n) for n, p in sorted(enumerate(pairs, 1),
-                    key=lambda row: ["risk", "conflict", "clear"].index(row[1]["status"])))
+                    key=lambda row: list(LABELS).index(row[1]["status"])))
     commits = "".join(f'<li>{esc(k)} <code>{esc(v[:10])}</code></li>' for k, v in report["refs"].items())
     return f'''<!doctype html><html lang="en"><meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -83,6 +100,7 @@ aside{position:sticky;top:22px}.scroll{overflow:auto;margin-top:20px}.matrix{dis
 .matrix a,.self{height:40px;background:var(--tint,#eae9e1);color:var(--ink,#737b72);text-decoration:none;font:bold 20px monospace}
 .matrix a:hover,.matrix a:focus{box-shadow:inset 0 0 0 2px currentColor}
 .risk{--ink:#ae3218;--tint:#ffdaca}.conflict{--ink:#f8f7ef;--tint:#26302e}
+.unknown{--ink:#3b4558;--tint:#e1e7ee}.partial{--ink:#744504;--tint:#ffedb5}
 .clear{--ink:#12624b;--tint:#cdeade}.flag{background:var(--tint);color:var(--ink);font:bold 12px monospace;padding:6px 10px}
 article{padding:clamp(14px,3vw,28px);background:#fffefa;border-top:2px solid #21332b;margin-bottom:24px;scroll-margin-top:18px;overflow-wrap:anywhere}
 article:target{outline:3px solid #dc512f}h2,h3{letter-spacing:-.04em;line-height:1.15}

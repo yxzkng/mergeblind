@@ -6,15 +6,20 @@ from pathlib import Path
 
 from .demo import demo
 from .engine import scan
-from .report import render
+from .report import coverage_text, render
 from .repo import ScanError, resolve, worktrees
 
 
 def plain(report):
     lines = []
     for pair in report["pairs"]:
-        label = {"clear": "CLEAR", "risk": "RISK", "conflict": "CONFLICT"}[pair["status"]]
+        label = pair["status"].upper()
         lines.append(f'{label:8}  {pair["left"]} + {pair["right"]}')
+        if pair["coverage"]:
+            lines.append("          " + coverage_text(pair))
+        lines.extend("          " + note for note in pair["notes"])
+        if pair["skipped"]:
+            lines.append("          Skipped in at least one snapshot: " + ", ".join(pair["skipped"]))
         for path in pair["conflicts"]:
             lines.append("          Git conflict in " + path)
         for issue in pair["issues"]:
@@ -23,8 +28,6 @@ def plain(report):
             for site in issue["evidence"]:
                 lines.append(f'          {site["ref"]}  {site["path"]}:{site["line"]}  {site["role"]}')
             lines.append("          " + issue["fix"])
-    if report["skipped"]:
-        lines.append("Incomplete coverage. Skipped paths: " + ", ".join(report["skipped"]))
     lines.append(f'{len(report["pairs"])} pairs checked · committed snapshots only')
     return "\n".join(lines)
 
@@ -45,7 +48,7 @@ def main(argv=None):
     for command in (check, example):
         command.add_argument("--html", type=Path, help="Create a new offline HTML report")
         command.add_argument("--json", action="store_true", help="Write JSON to stdout")
-        command.add_argument("--fail", action="store_true", help="Exit 1 for risk, conflict or skips")
+        command.add_argument("--fail", action="store_true", help="Exit 1 for any non-clear result")
     args = parser.parse_args(argv)
     try:
         if args.mode == "demo":
