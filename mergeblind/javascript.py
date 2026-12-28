@@ -225,6 +225,9 @@ def exports(path, tokens, typed):
                         public.append((key, None, prop[0].line, value))
             else:
                 public.append((name, rhs.text, token.line, function_at(tokens, j + 1, typed)))
+                if name == "default":
+                    # Assigning a module wholesale may also forward named exports.
+                    public.append(("*", None, token.line, None))
 
     for name, local, line, value in public:
         matches = definitions.get(local, ())
@@ -245,6 +248,28 @@ def shadowed(tokens, names):
     return names.keys() & hidden
 
 
+def parameter_names(tokens, body):
+    """Look past short TypeScript return annotations to find shadowing parameters."""
+    j = body - 1
+    if at(tokens, j).text != "(":
+        if at(tokens, body).text == "=>" and at(tokens, body - 2).text != ":":
+            return {at(tokens, j).text}
+        while j > max(0, body - 64) and tokens[j].text not in {":", ";", "=", "{", "=>", ","}:
+            j -= 1
+        if at(tokens, j).text != ":" or at(tokens, j - 1).text != "(":
+            return set()
+        j -= 1
+    if at(tokens, j - 1).text in {"if", "switch", "while", "for"}:
+        return set()
+    names = set()
+    for part in parts(tokens[j].children):
+        binding = at(part, int(at(part, 0).text == "..."))
+        names.add(binding.text)
+        if binding.text in {"{", "["}:
+            names.update(t.text for t in binding.children)
+    return names
+
+
 def calls(tokens, names, typed, top=True):
     if not top:
         hidden = shadowed(tokens, names)
@@ -259,14 +284,14 @@ def calls(tokens, names, typed, top=True):
         if token.text in {";", ","}:
             names = outer
         if token.text == "=>":
-            params = prev.children if prev.text == "(" else (prev,)
-            hidden = {p.text for p in params}
+            hidden = parameter_names(tokens, i)
             names = {k: v for k, v in names.items() if k not in hidden}
         if token.children:
             nested = names
-            if token.text == "{" and prev.text == "(":
-                hidden = {t.text for t in prev.children}
-                nested = {k: v for k, v in names.items() if k not in hidden}
+            if token.text == "{" and prev.text != "=>":
+                hidden = parameter_names(tokens, i)
+                if hidden:
+                    nested = {k: v for k, v in names.items() if k not in hidden}
             yield from calls(token.children, nested, typed, False)
             if token.text == "{" and prev.text == "=>":
                 names = outer
@@ -315,7 +340,7 @@ def candidates(module):
             yield posixpath.join(module, "index" + suffix)
 
 
-def resolve_key(key, snapshots):
+def resolve_key(key, snapshots, notes=None):
     """Keep a deleted module resolvable from the base. Never guess across collisions."""
     if "#" not in key:
         return key
@@ -325,4 +350,6 @@ def resolve_key(key, snapshots):
                     for s in snapshots)]
     if len(paths) == 1:
         return f"{paths[0]}#{name}"
+    if len(paths) > 1 and notes is not None:
+        notes.add(f"Multiple local files match {module}. Verify the import of {name}.")
     return None

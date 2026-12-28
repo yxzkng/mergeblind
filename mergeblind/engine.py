@@ -111,10 +111,6 @@ def function_issue(a, b, left, right, merged, base, key, notes):
     if base is None:
         return None
     calls = ("call", key)
-    resolved = javascript.resolve_key(key, (base, left, right, merged))
-    if resolved is None:
-        return None
-    key = resolved
     definition = ("function", key)
     if definition not in base:
         return None
@@ -139,7 +135,8 @@ def function_issue(a, b, left, right, merged, base, key, notes):
                     (not after or not f.detail.binds(after[0][1].detail))]
         if not affected:
             continue
-        if any(("binding", key) in s or ("binding", source + "#*") in s
+        if any(("binding", key) in s or (not after and key != source + "#default"
+                                        and ("binding", source + "#*") in s)
                for s in (editor, merged)):
             notes.add(f"{key} has an unresolved binding. Verify its callable interface.")
             continue
@@ -151,7 +148,7 @@ def function_issue(a, b, left, right, merged, base, key, notes):
             if isinstance(current, javascript.Signature) and (
                     not current.typed or not any(f.detail.typed for _, f in affected)):
                 return dict(rule="js-arity-change", key=key, evidence=sites,
-                            summary=f"A call on {x} omits a parameter added or made mandatory on {y}.",
+                            summary=f"A call on {x} leaves a parameter without a default on {y} unfilled.",
                             fix="JavaScript supplies undefined. Check whether the function handles it "
                                 "or pass the missing argument.")
             return dict(rule="incompatible-call", key=key, evidence=sites,
@@ -181,9 +178,38 @@ def environment_issue(a, b, left, right, merged, base, key):
                         fix="Check the deployment configuration and update the reader or template.")
 
 
+def link_calls(snapshots, notes):
+    """Normalize import spellings per pair without mutating cached snapshots."""
+    active = [s for s in snapshots if s is not None]
+    keys = {key for s in active for kind, key in s if kind == "call" and "#" in key}
+    if not keys:
+        return snapshots
+    targets = {key: javascript.resolve_key(key, active, notes) for key in keys}
+    result = []
+    for snapshot in snapshots:
+        if snapshot is None:
+            result.append(None)
+            continue
+        if isinstance(snapshot, Snapshot):
+            view = Snapshot(snapshot.run)
+            view.caller_blobs = snapshot.caller_blobs
+            view.skipped = snapshot.skipped
+        else:
+            view = defaultdict(list)
+        for (kind, key), sites in snapshot.items():
+            if kind == "call" and key in targets:
+                if targets[key]:
+                    view[kind, targets[key]].extend(sites)
+            else:
+                view[kind, key] = sites
+        result.append(view)
+    return result
+
+
 def compare(a, b, left, right, merged, base=None, notes=None):
     if notes is None:
         notes = set()
+    left, right, merged, base = link_calls((left, right, merged, base), notes)
     for (kind, key), items in sorted(merged.items()):
         if kind in {"request", "call", "env-read"}:
             args = (a, b, left, right, merged, base, key)

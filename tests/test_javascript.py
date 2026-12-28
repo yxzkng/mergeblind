@@ -3,8 +3,7 @@ import json
 import unittest
 
 from mergeblind.extract import extract
-from mergeblind.repo import resolve
-from mergeblind.engine import scan
+from mergeblind.repo import git
 from tests import test_accuracy
 from tests.test_symbols import changes
 
@@ -106,6 +105,9 @@ class WebModules(unittest.TestCase):
             "import {f} from './other'; f(1)",
             "import {f} from './api'; obj.f(1); new f(1)",
             "import {f} from './api'; function inner(f) { f(1) }",
+            "import {f} from './api'; function inner(f: Fn): number { return f(1) }",
+            "import {f} from './api'; const inner = (f: Fn): number => f(1)",
+            "import {f} from './api'; function inner({f}: Props) { f(1) }",
             "import {f} from './api'; const call = (f) => f(1)",
             "import {f} from './api'; { const f = () => 1; f(1) }",
             "import {f} from './api'; const msg = 'f(1)'; /* f(1) */ // f(1)",
@@ -123,6 +125,9 @@ class WebModules(unittest.TestCase):
 
     def test_unchanged_caller(self):
         self.assertFalse(web(ONE, "", "\n" + CALL, previous=CALL))
+
+    def test_equivalent_import_paths_do_not_create_new_calls(self):
+        self.assertFalse(web(ONE, "", CALL.replace("./api", "./api.js"), previous=CALL))
 
     def test_no_argument_values_in_facts(self):
         facts = list(extract("api.ts", "export const f = (x = 'SENTINEL') => x"))
@@ -156,8 +161,26 @@ class WebIntegration(unittest.TestCase):
     def test_ambiguous_files_do_not_claim_deletion(self):
         self.branches({"src/api.ts": ONE, "src/api/index.ts": "export const value = 1"},
                       {"src/api.ts": ""}, {"src/ui.tsx": CALL})
-        pair, = scan(self.root, {r: resolve(self.root, r) for r in ["client", "server"]})["pairs"]
+        pair = self.check("partial")
+        self.assertIn("Multiple local files", pair["notes"][0])
         self.assertFalse(pair["issues"])
+
+    def test_deleted_module_and_two_spellings_share_one_finding(self):
+        self.branches({"api.ts": ONE}, {"server.md": "retire API"},
+                      {"ui.ts": CALL, "app.ts": CALL.replace("./api", "./api.js")})
+        git(self.root, "switch", "server")
+        git(self.root, "rm", "api.ts")
+        git(self.root, "commit", "-m", "Remove the entire module")
+        issue, = self.check("risk")["issues"]
+        self.assertEqual(issue["key"], "api.ts#f")
+        self.assertEqual({e["path"] for e in issue["evidence"] if e["role"] == "New call"},
+                         {"ui.ts", "app.ts"})
+
+    def test_commonjs_forwarding_stays_ambiguous(self):
+        self.branches({"lib.js": "exports.f = x => x"},
+                      {"lib.js": "module.exports = require('./other')"},
+                      {"app.js": "const { f } = require('./lib'); f(1)"})
+        self.check("partial")
 
     def test_bad_syntax_and_reexports(self):
         for changed in ["export function f(", "export * from './lib'"]:
