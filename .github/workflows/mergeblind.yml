@@ -1,0 +1,26 @@
+name: MergeBlind
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, edited]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  review:
+    if: github.event.action != 'edited' || github.event.changes.base != null
+    concurrency:
+      group: mergeblind-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: yxzkng/mergeblind@34ddc09ac35144c2228dbe88580fd204f9e2c485 # 0.4.0
+        with:
+          comment: always
+          fail-on: never

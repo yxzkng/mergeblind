@@ -6,7 +6,7 @@
 
 One branch moves an API. Another adds a caller to the old path. Neither branch is broken on its own. Git sees edits to different files. MergeBlind shows you the request that loses its handler when those branches meet.
 
-[한국어](README.ko.md) · [How it works](#how-it-works) · [Supported patterns](#supported-patterns) · [Contribute](CONTRIBUTING.md)
+[한국어](README.ko.md) · [GitHub Action](#review-pull-requests) · [How it works](#how-it-works) · [Supported patterns](#supported-patterns) · [Contribute](CONTRIBUTING.md)
 
 ![The API moves to v2 while a mobile client adds a call to v1. The merged tree has no matching handler.](docs/clean-merge.svg)
 
@@ -36,6 +36,16 @@ python3 -m mergeblind demo --contracts
 ```
 
 The email branch calls `receipt(order)`, calls `total(order)` and reads `MAIL_HOST`. The refactor branch removes the first function, makes `currency` mandatory on the second and renames the environment key. All three Git merges are clean. Only the email and refactor pair raises warnings.
+
+## Review pull requests
+
+Copy [this workflow](.github/workflows/mergeblind.yml) to `.github/workflows/mergeblind.yml`. The pinned action analyzes the PR head and target commits from the event. It writes a job summary and updates a single comment with links to the source lines and suggested fixes.
+
+- **Comment policy** · `comment: always` is enabled here. The default `findings` avoids a first comment on clear scans and updates prior warnings when resolved. Use `never` for summary only.
+- **Merge policy** · The default `fail-on: never` is advisory. Use `risk` for findings and conflicts or `non-clear` to also fail on incomplete or unknown coverage. Require the check in your branch rules to block merges.
+- **Access** · Use `pull_request`, full history and the built-in token. Fork and Dependabot PRs use the job summary. No personal token or external service is required.
+
+This checks interactions between branches. When the PR already contains the target tip, there are no independent target changes to compare. A push to the target alone does not trigger this workflow. GitHub may skip `pull_request` workflows when there is a Git conflict.
 
 ## Check your own branches
 

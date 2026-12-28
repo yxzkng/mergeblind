@@ -8,7 +8,7 @@
 
 MergeBlind는 두 브랜치를 임시 저장소에서 미리 합쳐 보고, 이때 사라지는 연결을 파일과 줄 번호로 알려줍니다. 팀원끼리 일하거나 여러 코딩 에이전트를 별도 워크트리에서 실행할 때 쓸 수 있습니다.
 
-[English](README.md) · [기여 방법](CONTRIBUTING.md)
+[English](README.md) · [PR 자동 리뷰](#pr-자동-리뷰) · [기여 방법](CONTRIBUTING.md)
 
 ![주문 조회 경로가 v2로 바뀌면 새로 추가한 v1 요청을 처리할 핸들러가 사라집니다.](docs/clean-merge.svg)
 
@@ -31,6 +31,16 @@ python3 -m mergeblind demo --contracts
 ```
 
 `email` 브랜치에서 영수증을 만드는 동안 `refactor` 브랜치가 `receipt` 함수를 삭제하고, `total`에 필수 인자 `currency`를 추가하고, `MAIL_HOST` 이름을 변경합니다. 세 조합 모두 Git 병합에 성공하지만 두 브랜치를 함께 합칠 때만 경고 세 건이 뜹니다.
+
+## PR 자동 리뷰
+
+[워크플로 파일](.github/workflows/mergeblind.yml)을 프로젝트의 `.github/workflows/mergeblind.yml`에 복사하세요. PR과 대상 브랜치의 커밋을 비교해 문제를 일으킨 코드와 수정 방법을 보여 줍니다. 다음 커밋을 올리면 기존 댓글을 갱신합니다.
+
+- 이 저장소는 `comment: always`로 설정했습니다. 기본값 `findings`는 첫 검사에 문제가 없으면 댓글을 남기지 않고, 이전 경고가 해결되면 기존 댓글을 갱신합니다. `never`는 작업 요약만 남깁니다.
+- 기본값 `fail-on: never`는 결과만 알립니다. `risk`는 탐지된 문제나 Git 충돌이 있을 때, `non-clear`는 분석이 불완전하거나 지원 대상이 없을 때도 검사를 실패 처리합니다. 실제 병합을 차단하려면 저장소 규칙에서 필수 검사로 지정하세요.
+- 기본 제공 토큰을 사용합니다. 외부 포크와 Dependabot PR은 GitHub Actions 작업 요약에서 결과를 볼 수 있습니다.
+
+두 브랜치가 갈라진 뒤 각각 수정한 내용의 상호작용을 검사합니다. PR이 대상 브랜치의 최신 커밋을 이미 포함하면 비교할 독립적인 변경이 없습니다. 대상 브랜치에만 푸시하면 자동으로 재실행되지 않습니다. Git 충돌이 있는 PR에서는 GitHub가 워크플로를 실행하지 않을 수 있습니다.
 
 ## 내 저장소 검사하기
 
