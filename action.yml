@@ -1,0 +1,40 @@
+name: MergeBlind
+description: Check cross-branch contracts and update one pull request comment.
+branding:
+  icon: git-merge
+  color: blue
+inputs:
+  comment:
+    description: "findings updates one comment and stays quiet on the first clear scan. Also accepts always or never."
+    default: findings
+  fail-on:
+    description: "never reports only. risk fails on findings or Git conflicts. non-clear also fails on partial or unknown coverage."
+    default: never
+  scope:
+    description: Repository-relative service directory to analyze.
+    default: ""
+outputs:
+  status:
+    description: "One of clear, risk, partial, unknown or conflict."
+    value: ${{ steps.review.outputs.status }}
+  findings:
+    description: Number of contract findings.
+    value: ${{ steps.review.outputs.findings }}
+runs:
+  using: composite
+  steps:
+    - id: review
+      shell: bash
+      env:
+        MB_COMMENT: ${{ inputs.comment }}
+        MB_FAIL_ON: ${{ inputs.fail-on }}
+        MB_SCOPE: ${{ inputs.scope }}
+        MB_TOKEN: ${{ github.token }}
+      run: |
+        python3 -I - <<'PY'
+        import os
+        import sys
+        sys.path.insert(0, os.environ["GITHUB_ACTION_PATH"])
+        from mergeblind.github import main
+        raise SystemExit(main())
+        PY
