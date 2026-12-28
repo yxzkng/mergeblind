@@ -126,6 +126,11 @@ def python_symbols(path, module):
     package = parts[:-1]
     if parts[-1] == "__init__":
         parts.pop()
+    # Type-checking overloads precede one runtime implementation.
+    imports = {name: target for node in module.body
+               for name, target in qualified_imports(node, package)}
+    implementations = {node.name for node in module.body
+                       if isinstance(node, FUNCTIONS) and not node.decorator_list}
     names, counts = {}, Counter()
     bindings = []
     for node in module.body:
@@ -133,6 +138,10 @@ def python_symbols(path, module):
             names[name] = target
             counts[name] += 1
             bindings.append((name, node))
+        if (isinstance(node, FUNCTIONS) and node.name in implementations
+                and len(node.decorator_list) == 1 and dotted(node.decorator_list[0], imports)
+                in {"typing.overload", "typing_extensions.overload"}):
+            continue
         if isinstance(node, FUNCTIONS + (ast.ClassDef,)):
             names[node.name] = ".".join([*parts, node.name])
             counts[node.name] += 1

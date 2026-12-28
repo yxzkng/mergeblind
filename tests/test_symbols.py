@@ -59,6 +59,16 @@ class PythonCalls(unittest.TestCase):
         for new in ["from impl import f", "@wrapped\ndef f(): pass", "f = replacement"]:
             self.assertFalse(changes("def f(): pass", new, "from api import f\nf()"))
 
+    def test_overloads_use_the_runtime_definition(self):
+        for header, deco in [("import typing", "typing.overload"),
+                             ("from typing_extensions import overload as ov", "ov")]:
+            stub = f"{header}\n@{deco}\ndef f(x: int): ...\n@{deco}\ndef f(x: str): ...\n"
+            use = "from api import f\nf(1)"
+            self.assertFalse(changes("def f(x): pass", stub + "def f(x): pass", use))
+            issue, = changes("def f(x): pass", stub + "def f(x, y): pass", use)
+            self.assertEqual(issue["rule"], "incompatible-call")
+            self.assertFalse(changes("def f(x): pass", stub, use))
+
     def test_default_arguments_never_evaluated_or_printed(self):
         issue, = changes("def f(x=boom('SENTINEL')): pass", "def f(x): pass",
                          "from api import f\nf()")
