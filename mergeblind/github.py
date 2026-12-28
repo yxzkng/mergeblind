@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 from .engine import scan
+from .peers import combined, discover, peer_limit
 from .repo import ScanError, resolve
 from .review import MARKER, markdown
 
@@ -89,22 +90,52 @@ def run(env, token):
         raise ScanError("Use a repository-relative directory.")
     root = Path(env["GITHUB_WORKSPACE"])
     refs = {key: pr[key]["sha"] for key in ("base", "head")}
+    limit = peer_limit(env.get("MB_OPEN_PR_LIMIT", "0"))
+    peers, gaps = {}, []
+    if limit:
+        if token:
+            try:
+                peers, gaps = discover(github_api(repo, token), root, number, pr["base"]["ref"], limit)
+            except (ApiError, OSError, ValueError, KeyError, TypeError, http.client.HTTPException):
+                gaps.append("Cannot list open PRs. Check pull-requests: read and API availability.")
+        else:
+            gaps.append("Cannot list open PRs without a GitHub token.")
     try:
         if not all(re.fullmatch("[0-9a-f]{40}", sha) and resolve(root, sha) == sha
                    for sha in refs.values()):
             raise ScanError("Invalid commit.")
-        report = scan(root, refs, scope.rstrip("/") + "/" if scope else "")
+        prefix = scope.rstrip("/") + "/" if scope else ""
+        try:
+            report = scan(root, {**refs, **peers}, prefix, against="head")
+        except ScanError:
+            if not peers:
+                raise
+            # A disconnected or incomplete peer must not erase the main result.
+            report = scan(root, dict(refs), prefix)
+            for name, sha in peers.items():
+                try:
+                    extra = scan(root, {name: sha, "head": refs["head"]}, prefix)
+                except ScanError:
+                    gaps.append(f"Could not compare {name}. Check for shared Git history.")
+                else:
+                    report["refs"][name] = sha
+                    report["pairs"].extend(extra["pairs"])
     except ScanError as err:
         # Git diagnostics can contain untrusted paths. Do not emit them as workflow commands.
         raise ScanError("Scan failed. Check scope, Git version and checkout with fetch-depth 0.") from err
-    pair, = report["pairs"]
-    status = pair["status"]
-    count = len(pair["issues"])
-    body = markdown(report, f"https://github.com/{repo}")
+    url = f"https://github.com/{repo}"
+    if limit:
+        status, count, body = combined(report, url, number, gaps)
+    else:
+        pair, = report["pairs"]
+        status = pair["status"]
+        count = len(pair["issues"])
+        body = markdown(report, url)
     with open(env["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
         summary.write(body)
     with open(env["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
         output.write(f"status={status}\nfindings={count}\n")
+        output.write(f"peers={len(report['pairs']) - 1}\n")
     print(f"MergeBlind · {status} · findings {count}")
     same_repo = (pr["head"].get("repo") or {}).get("full_name") == repo
     if (mode != "never" and same_repo and token

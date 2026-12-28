@@ -81,7 +81,7 @@ class Action(unittest.TestCase):
         self.assertIn("orphan-request", body)
         self.assertIn(f"/blob/{self.pr['head']['sha']}/mobile.ts#L1", body)
         api.assert_called_with("POST", "issues/17/comments", body)
-        self.assertEqual(self.result("GITHUB_OUTPUT"), "status=risk\nfindings=1\n")
+        self.assertEqual(self.result("GITHUB_OUTPUT"), "status=risk\nfindings=1\npeers=0\n")
 
     def test_web_review_links_to_tsx_caller_and_updated_export(self):
         self.branches({"price.ts": "export const total = (n: number) => n"},

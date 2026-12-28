@@ -1,9 +1,12 @@
 name: MergeBlind
-description: Check cross-branch contracts and update one pull request comment.
+description: Catch broken APIs, calls and migrations across open pull requests before merging.
 branding:
   icon: git-merge
   color: blue
 inputs:
+  open-pr-limit:
+    description: "Also compare this PR with up to 50 open PRs targeting its base. Zero checks only the base."
+    default: "0"
   comment:
     description: "findings updates one comment and stays quiet on the first clear scan. Also accepts always or never."
     default: findings
@@ -14,6 +17,9 @@ inputs:
     description: Repository-relative service directory to analyze.
     default: ""
 outputs:
+  peers:
+    description: Number of other open pull requests compared.
+    value: ${{ steps.review.outputs.peers }}
   status:
     description: "One of clear, risk, partial, unknown or conflict."
     value: ${{ steps.review.outputs.status }}
@@ -28,6 +34,7 @@ runs:
       env:
         MB_COMMENT: ${{ inputs.comment }}
         MB_FAIL_ON: ${{ inputs.fail-on }}
+        MB_OPEN_PR_LIMIT: ${{ inputs.open-pr-limit }}
         MB_SCOPE: ${{ inputs.scope }}
         MB_TOKEN: ${{ github.token }}
       run: |

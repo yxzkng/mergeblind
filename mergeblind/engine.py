@@ -276,7 +276,10 @@ class Index:
         return index
 
 
-def scan(root, refs, scope=""):
+def scan(root, refs, scope="", *, against=None):
+    """Share one index across all pairs, or compare each ref to one named tip."""
+    if against is not None and against not in refs:
+        raise ScanError("Missing comparison tip.")
     if len(refs) < 2:
         raise ScanError("Need two distinct ref names or at least two checked-out worktrees.")
     pairs = []
@@ -285,7 +288,9 @@ def scan(root, refs, scope=""):
         if scope and not any(next(sources(run, ref, scope), None) for ref in refs.values()):
             raise ScanError("No supported files under " + scope)
         index = Index(run, scope)
-        for a, b in combinations(refs, 2):
+        comparisons = (combinations(refs, 2) if against is None else
+                       ((name, against) for name in refs if name != against))
+        for a, b in comparisons:
             x, y = refs[a], refs[b]
             tree, conflicts = merge(run, x, y)
             issues, notes, skipped = [], set(), set()
