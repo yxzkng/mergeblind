@@ -6,7 +6,7 @@ from .engine import scan
 from .repo import git, resolve
 
 
-def demo(contracts=False):
+def demo(contracts=False, web=False):
     with tempfile.TemporaryDirectory(prefix="mergeblind-demo-") as tmp:
         root = Path(tmp)
 
@@ -21,7 +21,28 @@ def demo(contracts=False):
         git(root, "init", "-b", "main", "--template=")
         git(root, "config", "user.name", "MergeBlind Demo")
         git(root, "config", "user.email", "demo@example.org")
-        if contracts:
+        if web:
+            base = {
+                "src/pricing.ts": "export const total = (cents: number) => cents / 100;\n"
+                                  "export function label() { return 'Total'; }\n",
+                "src/format.mjs": "export default value => String(value);\n",
+            }
+            branches = {
+                "currencies": {
+                    "src/pricing.ts": "export const total = (cents: number, rate: number) "
+                                      "=> cents * rate / 100;\n",
+                    "src/format.mjs": "export default (value, unit) => value + unit;\n",
+                },
+                "cart": {
+                    "src/Cart.tsx": "import { total as price, label } from './pricing.js';\n"
+                                    "export function Cart() {\n"
+                                    "  return <p>{label()} {price(2500)}</p>;\n}\n",
+                    "src/summary.mjs": "import format from './format.mjs';\n"
+                                       "export const summary = format(25);\n",
+                },
+                "analytics": {"src/log.ts": "export const log = (id: string) => console.log(id);\n"},
+            }
+        elif contracts:
             base = {
                 "billing.py": "def receipt(order): return str(order)\ndef total(order): return order.amount\n",
                 ".env.example": "MAIL_HOST=\n",

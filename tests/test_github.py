@@ -83,6 +83,21 @@ class Action(unittest.TestCase):
         api.assert_called_with("POST", "issues/17/comments", body)
         self.assertEqual(self.result("GITHUB_OUTPUT"), "status=risk\nfindings=1\n")
 
+    def test_web_review_links_to_tsx_caller_and_updated_export(self):
+        self.branches({"price.ts": "export const total = (n: number) => n"},
+                      {"price.ts": "export const total = (n: number, scale: number) => n * scale"},
+                      {"Cart.tsx": "import { total } from './price.js'\nconst cart = <p>{total(5)}</p>"})
+        for field, branch in [("base", "server"), ("head", "client")]:
+            self.pr[field]["sha"] = resolve(self.root, branch)
+        self.write_event()
+        self.env["GITHUB_WORKSPACE"] = str(self.root)
+        self.assertEqual(run(dict(self.env, MB_COMMENT="never"), ""), 0)
+        body = self.result("GITHUB_STEP_SUMMARY")
+        self.assertIn("incompatible-call", body)
+        self.assertIn("price.ts#total", body)
+        self.assertIn(f"/blob/{self.pr['head']['sha']}/Cart.tsx#L2", body)
+        self.assertIn(f"/blob/{self.pr['base']['sha']}/price.ts#L1", body)
+
     def test_read_only_modes_and_permissions(self):
         with patch("mergeblind.github.github_api") as factory:
             self.assertEqual(run(dict(self.env, MB_COMMENT="never"), "test"), 0)

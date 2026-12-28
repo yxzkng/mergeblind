@@ -45,8 +45,11 @@ def main(argv=None):
     check.add_argument("--scope", default="", help="Limit contract checks to a repository directory")
     check.add_argument("--worktrees", action="store_true", help="Use all checked-out HEADs")
     example = sub.add_parser("demo", help="Create and scan disposable branches")
-    example.add_argument("--contracts", action="store_true",
-                         help="Show Python call and environment template conflicts")
+    scenarios = example.add_mutually_exclusive_group()
+    scenarios.add_argument("--web", action="store_true",
+                           help="Show TypeScript, TSX and JavaScript module changes")
+    scenarios.add_argument("--contracts", action="store_true",
+                           help="Show Python call and environment template conflicts")
     for command in (check, example):
         command.add_argument("--html", type=Path, help="Create a new offline HTML report")
         command.add_argument("--json", action="store_true", help="Write JSON to stdout")
@@ -54,7 +57,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         if args.mode == "demo":
-            result = demo(args.contracts)
+            result = demo(args.contracts, args.web)
         else:
             if args.worktrees and args.refs:
                 parser.error("Choose explicit refs or --worktrees.")
