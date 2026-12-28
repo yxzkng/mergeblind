@@ -65,6 +65,9 @@ def merge(run, left, right):
     return tree, []
 
 
+ENV_TEMPLATES = {".env.example", ".env.sample", ".env.template"}
+
+
 def sources(run, tree, scope):
     """Ignore submodules, symlinks, generated folders and unrelated file types."""
     ignored = {"node_modules", "vendor", ".venv", "dist", "build", "__pycache__"}
@@ -79,7 +82,7 @@ def sources(run, tree, scope):
             continue
         if ignored.intersection(path.split("/")[:-1]):
             continue
-        if Path(path).suffix in {".py", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts",
+        if Path(path).name in ENV_TEMPLATES or Path(path).suffix in {".py", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts",
                                  ".java", ".kt", ".sql"}:
             yield path, oid.decode(), int(size)
 

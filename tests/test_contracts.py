@@ -27,7 +27,7 @@ class Contracts(unittest.TestCase):
 
     def test_fastapi(self):
         code = 'r = APIRouter(prefix="/v1")\n@r.post("/pay")\nasync def pay(): pass'
-        fact, = extract("api.py", code)
+        fact, = (f for f in extract("api.py", code) if f.kind == "route")
         self.assertEqual(fact.key, "POST /v1/pay")
         self.assertEqual(fact.line, 2)
 

@@ -5,7 +5,7 @@ from mergeblind.extract import extract
 
 class Syntax(unittest.TestCase):
     def keys(self, src, path="web.ts"):
-        return [fact.key for fact in extract(path, src)]
+        return [fact.key for fact in extract(path, src) if fact.kind in {"route", "request"}]
 
     def test_ignore_examples_and_comments(self):
         source = r'''

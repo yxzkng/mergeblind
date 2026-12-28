@@ -196,3 +196,42 @@ def spring_routes(source):
                             yield verb, prefix, path, token.line
 
     yield from scan(groups(source), [""], True)
+
+
+def environment_reads(source, javascript):
+    """Find literal reads, excluding assignments. No lookup of runtime values."""
+    pending = [groups(source, javascript=javascript)]
+    while pending:
+        tokens = pending.pop()
+        for i, token in enumerate(tokens):
+            if token.children:
+                pending.append(token.children)
+            if i and tokens[i - 1].text == ".":
+                continue
+            if javascript and token.text in {"process", "import"}:
+                prefix = ("process", ".", "env") if token.text == "process" else (
+                    "import", ".", "meta", ".", "env")
+                j = i + len(prefix)
+                if j >= len(tokens) or tuple(t.text for t in tokens[i:j]) != prefix:
+                    continue
+                if tokens[j].text == "[":
+                    key = string(tokens[j].children)
+                    j += 1
+                elif tokens[j].text == "." and j + 1 < len(tokens):
+                    key = tokens[j + 1].text
+                    j += 2
+                else:
+                    continue
+                if j < len(tokens) and tokens[j].text == "=" and (
+                        j + 1 == len(tokens) or tokens[j + 1].text != "="):
+                    continue
+                if i and tokens[i - 1].text == "delete":
+                    continue
+            elif not javascript and token.text == "System":
+                if [t.text for t in tokens[i + 1:i + 4]] != [".", "getenv", "("]:
+                    continue
+                key = string(tokens[i + 3].children)
+            else:
+                continue
+            if key:
+                yield key, token.line

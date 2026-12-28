@@ -24,7 +24,7 @@ class Snapshot(defaultdict):
             return
         for fact in facts:
             self[fact.kind, fact.key].append((path, fact))
-            if fact.kind == "request":
+            if fact.kind in {"request", "call", "env-read"}:
                 self.caller_blobs[path] = oid
 
     def added_ranges(self, before, path):
@@ -40,18 +40,21 @@ class Snapshot(defaultdict):
 def new_calls(request, base, caller, remover, merged):
     """Pair net additions by file on both sides of the merge, ignoring line shifts."""
     def counts(snapshot):
-        return Counter(path for path, _ in snapshot.get(request, ()))
+        return Counter((p, f.detail) for p, f in snapshot.get(request, ()))
 
     previous = counts(base)
     surviving = counts(merged) - counts(remover)
     by_path = defaultdict(list)
     for path, fact in caller.get(request, ()):
-        by_path[path].append(fact)
-    for path, sites in by_path.items():
-        added = min(len(sites) - previous[path], surviving[path])
+        by_path[path, fact.detail].append(fact)
+    for identity, sites in by_path.items():
+        path, _ = identity
+        if any(path in getattr(snapshot, "skipped", ()) for snapshot in (base, remover)):
+            continue
+        added = min(len(sites) - previous[identity], surviving[identity])
         if added <= 0:
             continue
-        if previous[path] and isinstance(caller, Snapshot):
+        if previous[identity] and isinstance(caller, Snapshot):
             ranges = list(caller.added_ranges(base, path))
             sites = sorted(sites, key=lambda site: not any(site.line in r for r in ranges))
         for site in sites[:added]:
@@ -101,12 +104,78 @@ def request_issue(a, b, left, right, merged, base, key, notes):
                     fix="Align the caller with the new route or restore a compatible handler.")
 
 
+def function_issue(a, b, left, right, merged, base, key, notes):
+    definition = ("function", key)
+    calls = ("call", key)
+    if base is None or definition not in base:
+        return None
+    original = base[definition]
+    after = merged.get(definition, ())
+    if len(original) != 1 or len(after) > 1:
+        return None
+    source, old = original[0]
+    if after and after[0][1].detail == old.detail:
+        return None
+    for x, y, caller, editor in [(a, b, left, right), (b, a, right, left)]:
+        before = caller.get(definition, ())
+        changed = editor.get(definition, ())
+        if len(before) != 1 or before[0][1].detail != old.detail:
+            continue
+        if [f.detail for _, f in changed] != [f.detail for _, f in after]:
+            continue
+        if any(source in getattr(s, "skipped", ()) for s in (merged, editor)):
+            continue
+        affected = [(p, f) for p, f in new_calls(calls, base, caller, editor, merged)
+                    if f.detail.binds(old.detail) and
+                    (not after or not f.detail.binds(after[0][1].detail))]
+        if not affected:
+            continue
+        if any(("binding", key) in s for s in (editor, merged)):
+            notes.add(f"{key} was rebound or decorated. Verify its callable interface.")
+            continue
+        sites = [evidence(x, p, f, "New call") for p, f in affected]
+        sites.append(evidence(x, *before[0], "Previous function " + str(old.detail)))
+        if after:
+            sites.append(evidence(y, *changed[0], "New function " + str(after[0][1].detail)))
+            return dict(rule="incompatible-call", key=key, evidence=sites,
+                        summary=f"The call added on {x} cannot bind to the parameters on {y}.",
+                        fix="Update the arguments or keep a compatible function signature.")
+        return dict(rule="removed-function", key=key, evidence=sites,
+                    summary=f"{x} adds a call to a function removed on {y}.",
+                    fix="Migrate the caller or retain a compatibility wrapper.")
+
+
+def environment_issue(a, b, left, right, merged, base, key):
+    declaration = ("env-key", key)
+    if not base or declaration not in base or declaration in merged:
+        return None
+    for x, y, caller, editor in [(a, b, left, right), (b, a, right, left)]:
+        if declaration not in caller or declaration in editor:
+            continue
+        if any(p in getattr(s, "skipped", ()) for p, _ in base[declaration]
+               for s in (editor, merged)):
+            continue
+        calls = list(new_calls(("env-read", key), base, caller, editor, merged))
+        if calls:
+            sites = [evidence(x, p, f, "New environment read") for p, f in calls]
+            sites.append(evidence(x, *caller[declaration][0], "Previous template key"))
+            return dict(rule="removed-env-key", key=key, evidence=sites,
+                        summary=f"{x} reads a key removed from the environment template on {y}.",
+                        fix="Check the deployment configuration and update the reader or template.")
+
+
 def compare(a, b, left, right, merged, base=None, notes=None):
     if notes is None:
         notes = set()
     for (kind, key), items in sorted(merged.items()):
-        if kind == "request":
-            issue = request_issue(a, b, left, right, merged, base, key, notes)
+        if kind in {"request", "call", "env-read"}:
+            args = (a, b, left, right, merged, base, key)
+            if kind == "call":
+                issue = function_issue(*args, notes)
+            elif kind == "env-read":
+                issue = environment_issue(*args)
+            else:
+                issue = request_issue(*args, notes)
             if issue:
                 yield issue
         elif kind in {"flyway", "alembic"}:
@@ -190,13 +259,15 @@ def scan(root, refs, scope=""):
                     counts[kind] += len(facts)
                 coverage = dict(files=merged.file_count - len(merged.skipped),
                                 routes=counts["route"], requests=counts["request"],
-                                migrations=counts["flyway"] + counts["alembic"])
+                                migrations=counts["flyway"] + counts["alembic"],
+                                functions=counts["function"], calls=counts["call"],
+                                env_keys=counts["env-key"], env_reads=counts["env-read"])
                 issues = list(compare(a, b, *snapshots, notes=notes))
                 if issues:
                     status = "risk"
                 elif skipped or notes:
                     status = "partial"
-                elif not any(snapshots):
+                elif not any(k != "binding" for snapshot in snapshots for k, _ in snapshot):
                     status = "unknown"
                     notes.add("No supported contracts found in the four snapshots.")
                 else:

@@ -11,7 +11,7 @@ def coverage_text(pair):
     if not info:
         return ""
     return "Merged tree · " + " · ".join(
-        f"{count} {key[:-1] if count == 1 else key}" for key, count in info.items()
+        f"{count} {(key[:-1] if count == 1 else key).replace('_', ' ')}" for key, count in info.items()
     )
 
 
