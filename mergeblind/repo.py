@@ -79,7 +79,8 @@ def sources(run, tree, scope):
             continue
         if ignored.intersection(path.split("/")[:-1]):
             continue
-        if Path(path).suffix in {".py", ".ts", ".tsx", ".js", ".jsx", ".java", ".kt", ".sql"}:
+        if Path(path).suffix in {".py", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts",
+                                 ".java", ".kt", ".sql"}:
             yield path, oid.decode(), int(size)
 
 

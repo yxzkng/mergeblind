@@ -5,6 +5,9 @@ from pathlib import PurePosixPath
 from typing import NamedTuple
 
 
+from .syntax import javascript_calls, spring_routes
+
+
 class Fact(NamedTuple):
     kind: str
     key: str
@@ -15,13 +18,6 @@ class Fact(NamedTuple):
 VERBS = {"GET", "POST", "PATCH", "PUT", "DELETE", "HEAD", "OPTIONS"}
 VERSION = re.compile(r"V(\d+(?:[._]\d+)*)__.+\.sql$")
 PARAM = re.compile(r"^(?:\$\{[^{}]+\}|\{[\w-]+\}|:[\w-]+)$")
-SPRING = re.compile(r'@(Get|Post|Delete|Put|Patch)Mapping\s*\(\s*(?:(?:path|value)\s*=\s*)?"([^"]*)"')
-PREFIX = re.compile(r'@RequestMapping\s*\(\s*(?:(?:path|value)\s*=\s*)?"([^"]*)"')
-JS = re.compile(
-    r"""\b(?P<owner>fetch|(?:axios|app|router)\s*\.\s*(?:get|put|post|delete|patch|head|options))"""
-    r"""\s*\(\s*(?P<quote>['"\x60])(?P<path>/[^'"\x60\n]*?)(?P=quote)\s*(?P<end>[,)])"""
-)
-METHOD = re.compile(r"""(?:['"]?method['"]?)\s*:\s*['"]([a-zA-Z]+)['"]""", re.I)
 
 
 def endpoint(method, path):
@@ -35,7 +31,7 @@ def endpoint(method, path):
 
 
 def join(prefix, route):
-    return prefix.rstrip("/") + "/" + route.lstrip("/")
+    return (prefix or "/") if not route else prefix.rstrip("/") + "/" + route.lstrip("/")
 
 
 def literal(node):
@@ -71,10 +67,11 @@ def python_facts(path, source):
             if not isinstance(deco, ast.Call) or not isinstance(deco.func, ast.Attribute):
                 continue
             verb = deco.func.attr.upper()
-            if verb not in VERBS or not deco.args:
+            if verb not in VERBS:
                 continue
             prefix = prefixes.get(getattr(deco.func.value, "id", ""), "")
-            route = literal(deco.args[0])
+            route = (literal(deco.args[0]) if deco.args else
+                     next((literal(k.value) for k in deco.keywords if k.arg == "path"), None))
             if prefix is not None and route is not None:
                 key = endpoint(verb, join(prefix, route))
                 if key:
@@ -92,35 +89,12 @@ def extract(filename, source):
     elif path.suffix == ".py":
         yield from python_facts(path, source)
     elif path.suffix in {".java", ".kt"}:
-        prefix = ""
-        for num, line in enumerate(source.splitlines(), 1):
-            if line.lstrip().startswith(("//", "/*", "*")):
-                continue
-            if found := PREFIX.search(line):
-                prefix = found[1]
-            for found in SPRING.finditer(line):
-                key = endpoint(found[1], join(prefix, found[2]))
-                if key:
-                    yield Fact("route", key, num)
-    elif path.suffix in {".js", ".ts", ".jsx", ".tsx"}:
-        for num, line in enumerate(source.splitlines(), 1):
-            if line.lstrip().startswith(("//", "/*", "*")):
-                continue
-            for call in JS.finditer(line):
-                who = re.sub(r"\s", "", call["owner"])
-                kind = "request"
-                if who == "fetch":
-                    method = "GET"
-                    if call["end"] == ",":
-                        options = line[call.end():].strip()
-                        found = METHOD.search(options.split("}", 1)[0])
-                        if not options.startswith("{") or not found:
-                            continue
-                        method = found[1].upper()
-                else:
-                    label, method = who.split(".")
-                    if label != "axios":
-                        kind = "route"
-                key = endpoint(method, call["path"])
-                if key:
-                    yield Fact(kind, key, num)
+        for verb, prefix, route, line in spring_routes(source):
+            key = endpoint(verb, join(prefix, route))
+            if key:
+                yield Fact("route", key, line)
+    elif path.suffix in {".js", ".ts", ".jsx", ".tsx", ".mjs", ".cjs", ".mts", ".cts"}:
+        for kind, verb, route, line in sorted(javascript_calls(source), key=lambda c: c[3]):
+            key = endpoint(verb, route)
+            if key:
+                yield Fact(kind, key, line)
