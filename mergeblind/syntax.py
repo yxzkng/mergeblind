@@ -109,8 +109,8 @@ def skip_type_arguments(tokens, start):
     return start
 
 
-def javascript_calls(source):
-    pending = [groups(source, javascript=True)]
+def javascript_calls(tokens):
+    pending = [tokens]
     while pending:
         tokens = pending.pop()
         for i, token in enumerate(tokens):
@@ -198,9 +198,9 @@ def spring_routes(source):
     yield from scan(groups(source), [""], True)
 
 
-def environment_reads(source, javascript):
+def environment_reads(tokens, javascript):
     """Find literal reads, excluding assignments. No lookup of runtime values."""
-    pending = [groups(source, javascript=javascript)]
+    pending = [tokens]
     while pending:
         tokens = pending.pop()
         for i, token in enumerate(tokens):

@@ -2,6 +2,7 @@
 from collections import Counter, defaultdict
 from itertools import combinations
 
+from . import javascript
 from .extract import extract
 from .repo import ScanError, blobs, merge, sandbox, sources
 
@@ -15,10 +16,12 @@ class Snapshot(defaultdict):
         super().__init__(list)
         self.run = run
         self.file_count = 0
+        self.paths = set()
         self.caller_blobs = {}
         self.skipped = set()
 
     def record(self, path, oid, facts):
+        self.paths.add(path)
         if facts is None:
             self.skipped.add(path)
             return
@@ -105,9 +108,15 @@ def request_issue(a, b, left, right, merged, base, key, notes):
 
 
 def function_issue(a, b, left, right, merged, base, key, notes):
-    definition = ("function", key)
+    if base is None:
+        return None
     calls = ("call", key)
-    if base is None or definition not in base:
+    resolved = javascript.resolve_key(key, (base, left, right, merged))
+    if resolved is None:
+        return None
+    key = resolved
+    definition = ("function", key)
+    if definition not in base:
         return None
     original = base[definition]
     after = merged.get(definition, ())
@@ -130,13 +139,21 @@ def function_issue(a, b, left, right, merged, base, key, notes):
                     (not after or not f.detail.binds(after[0][1].detail))]
         if not affected:
             continue
-        if any(("binding", key) in s for s in (editor, merged)):
-            notes.add(f"{key} was rebound or decorated. Verify its callable interface.")
+        if any(("binding", key) in s or ("binding", source + "#*") in s
+               for s in (editor, merged)):
+            notes.add(f"{key} has an unresolved binding. Verify its callable interface.")
             continue
         sites = [evidence(x, p, f, "New call") for p, f in affected]
         sites.append(evidence(x, *before[0], "Previous function " + str(old.detail)))
         if after:
             sites.append(evidence(y, *changed[0], "New function " + str(after[0][1].detail)))
+            current = after[0][1].detail
+            if isinstance(current, javascript.Signature) and (
+                    not current.typed or not any(f.detail.typed for _, f in affected)):
+                return dict(rule="js-arity-change", key=key, evidence=sites,
+                            summary=f"A call on {x} omits a parameter added or made mandatory on {y}.",
+                            fix="JavaScript supplies undefined. Check whether the function handles it "
+                                "or pass the missing argument.")
             return dict(rule="incompatible-call", key=key, evidence=sites,
                         summary=f"The call added on {x} cannot bind to the parameters on {y}.",
                         fix="Update the arguments or keep a compatible function signature.")
@@ -256,8 +273,10 @@ def scan(root, refs, scope=""):
                 all_skipped.update(skipped)
                 counts = Counter()
                 for (kind, key), facts in merged.items():
-                    if kind == "call" and not any(("function", key) in s for s in snapshots):
-                        continue
+                    if kind == "call":
+                        target = javascript.resolve_key(key, snapshots)
+                        if not any(("function", target) in s for s in snapshots):
+                            continue
                     counts[kind] += len(facts)
                 coverage = dict(files=merged.file_count - len(merged.skipped),
                                 routes=counts["route"], requests=counts["request"],
