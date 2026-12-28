@@ -34,6 +34,8 @@ python3 -m mergeblind demo --contracts
 
 ## PR 자동 리뷰
 
+[첫 PR에서 탐지한 문제 3건과 재현 방법](docs/pull-request.md) · [실제 봇 댓글](https://github.com/yxzkng/mergeblind/pull/1#issuecomment-8157798975)
+
 [워크플로 파일](.github/workflows/mergeblind.yml)을 프로젝트의 `.github/workflows/mergeblind.yml`에 복사하세요. PR과 대상 브랜치의 커밋을 비교해 문제를 일으킨 코드와 수정 방법을 보여 줍니다. 다음 커밋을 올리면 기존 댓글을 갱신합니다.
 
 - 이 저장소는 `comment: always`로 설정했습니다. 기본값 `findings`는 첫 검사에 문제가 없으면 댓글을 남기지 않고, 이전 경고가 해결되면 기존 댓글을 갱신합니다. `never`는 작업 요약만 남깁니다.

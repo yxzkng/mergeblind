@@ -39,6 +39,8 @@ The email branch calls `receipt(order)`, calls `total(order)` and reads `MAIL_HO
 
 ## Review pull requests
 
+[See the three findings from PR #1](docs/pull-request.md) · [Live bot comment](https://github.com/yxzkng/mergeblind/pull/1#issuecomment-8157798975)
+
 Copy [this workflow](.github/workflows/mergeblind.yml) to `.github/workflows/mergeblind.yml`. The pinned action analyzes the PR head and target commits from the event. It writes a job summary and updates a single comment with links to the source lines and suggested fixes.
 
 - **Comment policy** · `comment: always` is enabled here. The default `findings` avoids a first comment on clear scans and updates prior warnings when resolved. Use `never` for summary only.
