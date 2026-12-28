@@ -29,6 +29,14 @@ Open `mergeblind.html` locally and choose a cell in the branch matrix. The demo 
 | api-v2 + route-fix | Conflict | Shows the conflicting path and skips contract checks |
 | Three remaining pairs | Clean | No supported finding |
 
+### Try the Python and environment checks
+
+```sh
+python3 -m mergeblind demo --contracts
+```
+
+The email branch calls `receipt(order)`, calls `total(order)` and reads `MAIL_HOST`. The refactor branch removes the first function, makes `currency` mandatory on the second and renames the environment key. All three Git merges are clean. Only the email and refactor pair raises warnings.
+
 ## Check your own branches
 
 From the clone, use `python3 -m mergeblind scan --repo /path/to/project main feature`. For a standalone command, install with `pipx install .` or `python3 -m pip install .` in a virtual environment. Run these commands in the repository you want to check.
@@ -65,6 +73,9 @@ RISK      api-v2 + mobile
 | Rule | Trigger | Boundaries |
 | --- | --- | --- |
 | `orphan-request` | A route existed in the common base. One branch adds a call and the other removes the route. The new call survives the merge without its handler. This includes a new mobile caller when the existing web caller was migrated. | Python HTTP decorators and local FastAPI router prefixes, Spring class prefixes, verb annotations with or without paths, Express `app`/`router` routes. Clients include multiline `fetch`, `window.fetch`, `globalThis.fetch` and typed Axios methods with root-relative paths. |
+| `removed-function` | One branch adds a valid call to a Python function removed by the other. | Unique top-level functions with simple imports, aliases or relative imports. |
+| `incompatible-call` | A new call fits the base signature but fails to bind after merging. | Checks positional and keyword arguments, defaults, variadic parameters and keyword-only or positional-only restrictions. |
+| `removed-env-key` | One branch adds a literal read of a key the other removes from all scanned templates. | Only `.env.example`, `.env.sample` and `.env.template` supply names. Template values are omitted. |
 | `flyway-version` | Two distinct `V…__description.sql` names in the same directory normalize to one version, e.g. `V042` and `V42_0`. | Default naming, one directory per version namespace. SQL bodies are ignored. |
 | `alembic-fork` | Two new sibling revisions in the same `versions/` directory share a literal `down_revision`. | A fork may be intentional. Check the heads. Tuple parents and full graph reconciliation are outside this rule. |
 
@@ -72,11 +83,19 @@ A literal `fetch` options object with only headers or a signal defaults to GET. 
 
 Path parameters such as `:id`, `{orderId}` and template interpolations match as a single placeholder. Query strings are removed. A possible replacement is a newly observed route with the same verb in the same file. Verify it before changing a caller.
 
+Python module paths are relative to the repository root or a top-level `src/`. The scanner uses the implementation behind typing overloads. It skips methods, dynamic imports and unpacked arguments. Decorators and re-exports can make the callable ambiguous. Default expressions are never executed. Type and return-value changes are outside this check.
+
+Environment readers include Python `os.environ["KEY"]`, `os.getenv("KEY")` and `os.environ.get("KEY")` without explicit defaults, JS/TS `process.env` and `import.meta.env` properties or literal brackets, and JVM `System.getenv("KEY")`. A template change is a review signal. Deployment settings, JS fallback expressions and service-specific namespaces can affect the outcome. Use `--scope` to isolate a service. The scanner does not read local environment values or parse a real `.env` file.
+
+## Benchmark
+
+[Reproduce the Python benchmark](benchmarks/) with four open-source package upgrades. On 20 hand-labeled calls, MergeBlind flagged all 5 removals and 5 incompatible calls and left 10 compatible calls alone. Four additional pairs using unmodified client modules matched the expected findings and lines. The branch histories are constructed. Results apply to the selected cases only.
+
 ## How it works
 
 1. Resolve the refs to commits once. For each pair, use [Git merge-tree](https://git-scm.com/docs/git-merge-tree) in a temporary bare repository with the original objects as a read-only source. No checkout, stash, commit, or index update in your repository.
 2. For a clean merge, read the common base, both parents and the resulting tree. Batch blob reads and cache facts by object ID and path. Python uses its AST. JS, TypeScript and JVM extractors tokenize strings, comments and nested delimiters before inspecting calls and annotations.
-3. Compare call counts per HTTP method, normalized path and source file. Require a net addition from base to caller branch and from the other branch to the merge. Use Git diff hunks to locate additions among existing calls in a file. Report paths and line numbers at the named commits.
+3. Compare calls by file and contract, including Python argument shape. Require a net addition from base to caller branch and from the other branch to the merge. Use Git diff hunks to locate additions among existing calls in a file. Report paths and line numbers at the named commits.
 4. With `n` refs there are `n(n−1)/2` pairs. Select a few related branches in large repositories.
 
 ### Reading results
@@ -86,10 +105,10 @@ Path parameters such as `:id`, `{orderId}` and template interpolations match as 
 | `clear` | At least one supported contract was recognized across the snapshots. No cross-branch finding or recorded gap. |
 | `risk` | A rule fired. Inspect any additional skips or notes before acting. |
 | `conflict` | Git could not merge. No contract analysis for this pair. |
-| `partial` | Files were skipped or multiple handlers made a route removal ambiguous. Try `--scope` on the service containing both ends. |
+| `partial` | Files were skipped or a handler or function binding was ambiguous. Try `--scope` on the service containing both ends. |
 | `unknown` | No supported contracts found in any of the four snapshots. |
 
-- **0.2 compatibility** · `--json` now emits schema 2. In addition to the new statuses each pair has `notes`, `skipped` across its four snapshots and `coverage` with merged file, route, request and migration counts (`null` for Git conflicts). The top-level `skipped` remains their union. Update scripts that whitelist status values.
+- **0.3 JSON** keeps schema 2. Each pair has `notes`, `skipped` across four snapshots and `coverage` for the merged tree (`null` for conflicts). New counters include `functions`, `calls`, `env_keys` and `env_reads`. Python calls count only when a corresponding function was seen in at least one snapshot. The top-level `skipped` combines all pairs.
 - Exit `0` means the scan finished. With `--fail`, any pair other than `clear` returns `1`. Invalid input or execution failure returns `2`.
 - `--html` creates a new offline file. It refuses to overwrite an existing path. Review branch names, routes and paths before sharing reports.
 
