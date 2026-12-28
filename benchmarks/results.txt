@@ -1,0 +1,30 @@
+urllib3 1.26.6 -> 2.7.0 (39 -> 36 Python files)
+  urllib3.util.url.split_first: removed-function
+  urllib3.util.url.get_host: removed-function
+  urllib3.filepost.iter_fields: removed-function
+  urllib3.util.url.parse_url: compatible
+  urllib3.filepost.iter_field_objects: compatible
+packaging 21.0 -> 26.2 (11 -> 20 Python files)
+  packaging.markers.format_full_version: removed-function
+  packaging.markers._get_env: removed-function
+  packaging._manylinux._is_linux_armhf: incompatible-call
+  packaging.markers._eval_op: incompatible-call
+  packaging.tags._abi3_applies: incompatible-call
+  packaging._manylinux.platform_tags: incompatible-call
+  packaging.tags.parse_tag: compatible
+  packaging.utils.canonicalize_name: compatible
+  packaging.utils.canonicalize_version: compatible
+idna 3.2 -> 3.18 (8 -> 10 Python files)
+  idna.core.valid_string_length: incompatible-call
+  idna.core.encode: compatible
+  idna.core.decode: compatible
+requests 2.26.0 -> 2.34.2 (18 -> 19 Python files)
+  requests.api.request: compatible
+  requests.api.get: compatible
+  requests.api.post: compatible
+TP=10 TN=10 FP=0 FN=0 wrong_rule=0
+urllib3/connectionpool.py + urllib3/util/url.py: {'urllib3.util.url.get_host': ('removed-function', [506, 1044])}
+packaging/tags.py + packaging/_manylinux.py: {'packaging._manylinux.platform_tags': ('incompatible-call', [425])}
+packaging/utils.py + packaging/tags.py: {}
+idna/codec.py + idna/core.py: {}
+Module pairs matched: 4/4
