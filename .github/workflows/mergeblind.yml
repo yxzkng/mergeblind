@@ -20,7 +20,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: yxzkng/mergeblind@0b9fbd39df7fc2511e2ef58ae1881976849b28dc # 0.6.0 engine
+      - uses: yxzkng/mergeblind@80c3bf366ffac3152287e4d20963bfb0c688e172 # PR freshness and binding fixes
         with:
           open-pr-limit: 10
           comment: findings

@@ -60,7 +60,7 @@ The email branch calls `receipt(order)`, calls `total(order)` and reads `MAIL_HO
 Copy [the full workflow](.github/workflows/mergeblind.yml) to your repository, or add this step after checkout with `fetch-depth: 0`.
 
 ```yaml
-- uses: yxzkng/mergeblind@v0.6.0
+- uses: yxzkng/mergeblind@80c3bf366ffac3152287e4d20963bfb0c688e172
   with:
     open-pr-limit: 10
     comment: findings
@@ -69,7 +69,7 @@ Copy [the full workflow](.github/workflows/mergeblind.yml) to your repository, o
 
 - **Selection** · `open-pr-limit` accepts 0–50. The default 0 keeps base-only behavior. A positive value selects the most recently updated open PRs targeting the same branch, including drafts. Each peer is compared with the triggering head once. Peers are never compared with one another in this run.
 - **Permissions** · Use `pull_request`, full history, `contents: read` and `pull-requests: read` for summary only. To update one comment on the triggering PR, grant `pull-requests: write`. MergeBlind never comments on peers.
-- **Coverage** · The Action reads the GitHub list API and scans exact commits available in the checkout. Missing heads (often forks), failed lookups and peers beyond the limit are reported as gaps. The report is a snapshot. Peer updates do not refresh old comments on other PRs.
+- **Coverage** · The Action reads the GitHub list API and scans exact commits available in the checkout. Missing heads (often forks), failed lookups and peers beyond the limit are reported as gaps. Before posting or editing a comment, the pinned workflow rechecks the triggering PR and each compared PR. If a PR closed, changed heads, changed target branches or cannot be verified, the comment is skipped. The summary and exit status still describe the scanned commits. Peer updates do not refresh old comments on other PRs.
 - **Outputs** · `peers` counts other PRs compared. `findings` sums issues across comparisons. Combined `status` uses the first applicable value in `risk`, `conflict`, `partial`, `unknown`, `clear` order. A gap counts as partial coverage.
 
 - **Comment policy** · The default `findings` avoids a first comment on clear scans and updates prior warnings when resolved. Use `never` for summary only.
@@ -121,7 +121,7 @@ RISK      api-v2 + mobile
 | `flyway-version` | Two distinct `V…__description.sql` names in the same directory normalize to one version, e.g. `V042` and `V42_0`. | Default naming, one directory per version namespace. SQL bodies are ignored. |
 | `alembic-fork` | Two new sibling revisions in the same `versions/` directory share a literal `down_revision`. | A fork may be intentional. Check the heads. Tuple parents and full graph reconciliation are outside this rule. |
 
-A literal `fetch` options object with only headers or a signal defaults to GET. A nested `headers.method` is ignored. Unknown options, dynamic methods and spreads that might override the verb are not guessed. Comments and quoted examples are skipped.
+Local functions and parameters named `fetch` are excluded from bare browser calls. Explicit `window.fetch` and `globalThis.fetch` remain visible. A literal `fetch` options object with only headers or a signal defaults to GET. A nested `headers.method` is ignored. Unknown options, dynamic methods and spreads that might override the verb are not guessed. Comments and quoted examples are skipped.
 
 Path parameters such as `:id`, `{orderId}` and template interpolations match as a single placeholder. Query strings are removed. A possible replacement is a newly observed route with the same verb in the same file. Verify it before changing a caller.
 
@@ -129,9 +129,9 @@ Path parameters such as `:id`, `{orderId}` and template interpolations match as 
 
 No type inference, full overload resolution, `tsconfig` paths, package lookup, dynamic imports, spread arguments, JSX component props or general re-export traversal. A symbol with complex typing or shadowing can be missed. Keep running your type checker. The [TypeScript handbook](https://www.typescriptlang.org/docs/handbook/2/functions.html#optional-parameters) and [JS default parameter reference](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Functions/Default_parameters) describe the argument rules.
 
-Python module paths are relative to the repository root or a top-level `src/`. The scanner uses the implementation behind typing overloads. It skips methods, dynamic imports and unpacked arguments. Decorators and re-exports can make the callable ambiguous. Default expressions are never executed. Type and return-value changes are outside this check.
+Python module paths are relative to the repository root or a top-level `src/`. The scanner uses the implementation behind typing overloads. Direct imports inside functions are tracked after the import if the name is unambiguous. Conditional imports and complex rebinding may be skipped. It skips methods, dynamic imports and unpacked arguments. Decorators and re-exports can make the callable ambiguous. Default expressions are never executed. Type and return-value changes are outside this check.
 
-Environment readers include Python `os.environ["KEY"]`, `os.getenv("KEY")` and `os.environ.get("KEY")` without explicit defaults, JS/TS `process.env` and `import.meta.env` properties or literal brackets, and JVM `System.getenv("KEY")`. A template change is a review signal. Deployment settings, JS fallback expressions and service-specific namespaces can affect the outcome. Use `--scope` to isolate a service. The scanner does not read local environment values or parse a real `.env` file.
+Environment readers include Python `os.environ["KEY"]`, `os.getenv("KEY")` and `os.environ.get("KEY")` without explicit defaults, JS/TS `process.env` and `import.meta.env` properties or literal brackets (including `process.env?.PORT`), and JVM `System.getenv("KEY")`. A template change is a review signal. Deployment settings, JS fallback expressions and service-specific namespaces can affect the outcome. Use `--scope` to isolate a service. The scanner does not read local environment values or parse a real `.env` file.
 
 ## Benchmark
 

@@ -53,7 +53,7 @@ python3 -m mergeblind demo --web
 [예제 워크플로](.github/workflows/mergeblind.yml)를 복사하거나, 전체 이력을 가져오는 checkout 단계 다음에 아래 단계를 추가하세요.
 
 ```yaml
-- uses: yxzkng/mergeblind@v0.6.0
+- uses: yxzkng/mergeblind@80c3bf366ffac3152287e4d20963bfb0c688e172
   with:
     open-pr-limit: 10
     comment: findings
@@ -61,7 +61,7 @@ python3 -m mergeblind demo --web
 ```
 
 - `open-pr-limit`은 최근 업데이트된 같은 대상 브랜치의 열린 PR을 최대 50개까지 비교합니다. 초안도 포함합니다. 기본값 0은 기존 대상 브랜치 검사만 실행합니다.
-- 실행을 시작한 PR만 각 상대와 비교하며 다른 PR에 댓글을 쓰지 않습니다. 다른 PR이나 대상 브랜치만 바뀌어도 기존 결과가 자동 갱신되지는 않습니다. 표에 표시된 커밋을 확인하세요.
+- 실행을 시작한 PR만 각 상대와 비교하며 다른 PR에 댓글을 쓰지 않습니다. 다른 PR이나 대상 브랜치만 바뀌어도 기존 결과가 자동 갱신되지는 않습니다. 댓글을 쓰기 직전에 검사한 PR이 닫혔거나 커밋 또는 대상 브랜치가 바뀌었거나 상태를 확인할 수 없으면 게시를 건너뜁니다. 작업 요약과 종료 상태는 검사 시점의 커밋을 기준으로 합니다.
 - 전체 이력이 필요합니다. `contents: read`와 `pull-requests: read`는 작업 요약에 충분하고, 댓글에는 `pull-requests: write`가 필요합니다. 포크 등 로컬에 없는 커밋, API 조회 실패, 한도 초과는 누락으로 표시합니다.
 - `peers`는 실제 비교한 다른 PR 수이고, `findings`는 조합별 탐지 건수의 합입니다. 통합 상태 우선순위는 `risk`, `conflict`, `partial`, `unknown`, `clear`입니다. 누락은 최소 `partial`로 처리합니다.
 
@@ -108,9 +108,9 @@ JS·TS는 상대 경로로 가져오는 ES 모듈과 일반적인 CommonJS `requ
 
 TypeScript는 필수·선택 인자와 기본값, 일반적인 나머지 매개변수를 고려해 인자 개수를 비교합니다. 타입 추론, 오버로드 선택, `tsconfig` 경로 별칭, 동적 import, 호출 인자 펼치기, JSX 컴포넌트 속성과 복잡한 재내보내기는 검사 범위 밖입니다.
 
-Python은 저장소 루트나 최상위 `src/`를 기준으로 모듈과 함수를 찾습니다. 별칭과 상대 경로 import를 지원합니다. 메서드, 동적 import, 인자 언패킹, 타입 변경은 검사 범위 밖입니다. 데코레이터나 재노출 때문에 구현이 불확실하면 별도 안내가 표시될 수 있습니다.
+Python은 저장소 루트나 최상위 `src/`를 기준으로 모듈과 함수를 찾습니다. 별칭과 상대 경로 import를 지원합니다. 함수 본문에서 조건 없이 직접 가져온 이름은 다시 할당되지 않으면 import 이후부터 추적합니다. 메서드, 동적 import, 인자 언패킹, 타입 변경은 검사 범위 밖입니다. 데코레이터나 재노출 때문에 구현이 불확실하면 별도 안내가 표시될 수 있습니다.
 
-환경변수는 `.env.example`, `.env.sample`, `.env.template`의 키 이름만 추출합니다. 실제 `.env`나 실행 환경의 값은 검사하지 않습니다. Python의 `os.environ`과 기본값 없는 `os.getenv`·`os.environ.get`, JS·TS의 `process.env`와 `import.meta.env`, Java·Kotlin의 `System.getenv`를 지원합니다. 실제 배포 설정과 JS의 대체값 처리에 따라 정상 동작할 수 있으니 경고가 뜨면 확인하세요.
+환경변수는 `.env.example`, `.env.sample`, `.env.template`의 키 이름만 추출합니다. 실제 `.env`나 실행 환경의 값은 검사하지 않습니다. Python의 `os.environ`과 기본값 없는 `os.getenv`·`os.environ.get`, JS·TS의 `process.env`와 `import.meta.env`(예시 `process.env?.PORT` 포함), Java·Kotlin의 `System.getenv`를 지원합니다. 실제 배포 설정과 JS의 대체값 처리에 따라 정상 동작할 수 있으니 경고가 뜨면 확인하세요.
 
 ## 벤치마크
 
