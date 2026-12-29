@@ -73,26 +73,50 @@ def dotted(node, names):
 FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
 
 
+class LocalBindings(ast.NodeVisitor):
+    """Count writes in a single lexical scope, excluding nested bodies."""
+
+    def __init__(self):
+        self.counts = Counter()
+
+    def visit_arg(self, node):
+        self.counts[node.arg] += 1
+
+    def visit_Name(self, node):
+        if isinstance(node.ctx, (ast.Store, ast.Del)):
+            self.counts[node.id] += 1
+
+    def visit_alias(self, node):
+        self.counts[node.asname or node.name.split(".")[0]] += 1
+
+    def visit_FunctionDef(self, node):
+        self.counts[node.name] += 1
+
+    visit_AsyncFunctionDef = visit_ClassDef = visit_FunctionDef
+
+    def visit_Lambda(self, node):
+        pass
+
+
 class Uses(ast.NodeVisitor):
-    def __init__(self, names):
+    def __init__(self, names, package):
         self.names = names
+        self.package = package
         self.facts = []
 
     def visit_function(self, node):
-        # Ignore ambiguous local rebindings, including parameter shadowing.
-        hidden = set()
-        for child in ast.walk(node):
-            if isinstance(child, ast.arg):
-                hidden.add(child.arg)
-            elif isinstance(child, ast.Name) and isinstance(child.ctx, ast.Store):
-                hidden.add(child.id)
-            elif isinstance(child, (ast.Import, ast.ImportFrom)):
-                hidden.update(a.asname or a.name.split(".")[0] for a in child.names)
-            elif child is not node and isinstance(child, FUNCTIONS + (ast.ClassDef,)):
-                hidden.add(child.name)
+        statements = node.body if isinstance(node.body, list) else [node.body]
+        local = LocalBindings()
+        local.visit(node.args)
+        for statement in statements:
+            local.visit(statement)
         outer = self.names
-        self.names = {k: v for k, v in outer.items() if k not in hidden}
-        for statement in node.body if isinstance(node.body, list) else [node.body]:
+        self.names = {k: v for k, v in outer.items() if k not in local.counts}
+        for statement in statements:
+            # Only direct, unconditional imports with no other local writes.
+            for name, target in qualified_imports(statement, self.package):
+                if local.counts[name] == 1:
+                    self.names[name] = target
             self.visit(statement)
         self.names = outer
 
@@ -158,6 +182,6 @@ def python_symbols(path, module):
         else:
             # An imported alias or a wrapped callable may still be available.
             yield Fact("binding", key, node.lineno)
-    uses = Uses({k: v for k, v in names.items() if counts[k] == 1})
+    uses = Uses({k: v for k, v in names.items() if counts[k] == 1}, package)
     uses.visit(module)
     yield from uses.facts
