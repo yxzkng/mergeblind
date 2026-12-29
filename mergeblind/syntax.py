@@ -74,7 +74,7 @@ def string(tokens):
 
 
 def fetch_method(args):
-    if len(args) == 1:
+    if len(args) == 1 or (len(args[1]) == 1 and args[1][0].text == "undefined"):
         return "GET"
     if len(args[1]) != 1 or args[1][0].text != "{":
         return None
@@ -107,44 +107,6 @@ def skip_type_arguments(tokens, start):
         elif text in {";", "=", "&&", "||"}:
             break
     return start
-
-
-def javascript_calls(tokens):
-    pending = [tokens]
-    while pending:
-        tokens = pending.pop()
-        for i, token in enumerate(tokens):
-            if token.children:
-                pending.append(token.children)
-            owner = token.text
-            if i and tokens[i - 1].text == ".":
-                if owner != "fetch" or i < 2 or tokens[i - 2].text not in {"window", "globalThis"}:
-                    continue
-            if owner == "fetch":
-                j = i + 1
-            elif owner in {"app", "router", "axios"} and i + 2 < len(tokens) and tokens[i + 1].text == ".":
-                verb = tokens[i + 2].text.upper()
-                if verb not in {"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"}:
-                    continue
-                j = i + 3
-                if owner == "axios":
-                    j = skip_type_arguments(tokens, j)
-            else:
-                continue
-            if j >= len(tokens) or tokens[j].text != "(":
-                continue
-            args = arguments(tokens[j].children)
-            # Express app.get(name) with no handler reads an application setting.
-            if owner in {"app", "router"} and len(args) < 2:
-                continue
-            path = string(args[0]) if args else None
-            if not path:
-                continue
-            if owner == "fetch":
-                verb = fetch_method(args)
-            if verb:
-                kind = "request" if owner in {"fetch", "axios"} else "route"
-                yield kind, verb, path, token.line
 
 
 MAPPINGS = {verb + "Mapping": verb.upper() for verb in ("Get", "Post", "Put", "Patch", "Delete")}
@@ -209,19 +171,31 @@ def environment_reads(tokens, javascript):
             if i and tokens[i - 1].text == ".":
                 continue
             if javascript and token.text in {"process", "import"}:
-                prefix = ("process", ".", "env") if token.text == "process" else (
-                    "import", ".", "meta", ".", "env")
-                j = i + len(prefix)
-                if j >= len(tokens) or tuple(t.text for t in tokens[i:j]) != prefix:
+                j = i + 1
+                if token.text == "import":
+                    if [t.text for t in tokens[j:j+2]] != [".", "meta"]:
+                        continue
+                    j += 2
+                if j < len(tokens) and tokens[j].text == "?":
+                    j += 1
+                if [t.text for t in tokens[j:j+2]] != [".", "env"]:
                     continue
-                if tokens[j].text == "[":
+                j += 2
+                optional = [t.text for t in tokens[j:j+2]] == ["?", "."]
+                if optional:
+                    j += 2
+                if j < len(tokens) and tokens[j].text == "[":
                     key = string(tokens[j].children)
                     j += 1
-                elif tokens[j].text == "." and j + 1 < len(tokens):
-                    key = tokens[j + 1].text
-                    j += 2
                 else:
-                    continue
+                    if not optional:
+                        if j >= len(tokens) or tokens[j].text != ".":
+                            continue
+                        j += 1
+                    if j >= len(tokens):
+                        continue
+                    key = tokens[j].text
+                    j += 1
                 if j < len(tokens) and tokens[j].text == "=" and (
                         j + 1 == len(tokens) or tokens[j + 1].text != "="):
                     continue

@@ -5,7 +5,7 @@ from collections import defaultdict
 from typing import NamedTuple
 
 from .symbols import Fact
-from .syntax import Token, arguments, skip_type_arguments, string
+from .syntax import Token, arguments, fetch_method, skip_type_arguments, string
 
 TYPESCRIPT = (".ts", ".tsx", ".mts", ".cts")
 EXTENSIONS = TYPESCRIPT + (".js", ".jsx", ".mjs", ".cjs")
@@ -270,18 +270,19 @@ def parameter_names(tokens, body):
     return names
 
 
-def calls(tokens, names, typed, top=True):
+def scoped_tokens(tokens, names, top=True):
+    """Yield token positions and the names still visible at each position."""
     if not top:
         hidden = shadowed(tokens, names)
         if hidden:
             names = {k: v for k, v in names.items() if k not in hidden}
-    if not names:
-        return
     # Parameter shadowing applies to a body, including a concise arrow expression.
     outer = names
     for i, token in enumerate(tokens):
         prev = at(tokens, i - 1)
-        if token.text in {";", ","}:
+        # A second statement can follow a concise arrow without a semicolon.
+        if token.text in {";", ","} or (names is not outer and token.line > prev.line
+                and IDENT.fullmatch(token.text) and prev.text in {"(", "["}):
             names = outer
         if token.text == "=>":
             hidden = parameter_names(tokens, i)
@@ -292,12 +293,18 @@ def calls(tokens, names, typed, top=True):
                 hidden = parameter_names(tokens, i)
                 if hidden:
                     nested = {k: v for k, v in names.items() if k not in hidden}
-            yield from calls(token.children, nested, typed, False)
+            yield from scoped_tokens(token.children, nested, False)
             if token.text == "{" and prev.text == "=>":
                 names = outer
-        if token.text not in names or prev.text in {".", "function", "new", "class", "@"}:
+        yield tokens, i, names
+
+
+def calls(tokens, names, typed):
+    for tokens, i, visible in scoped_tokens(tokens, names):
+        token, prev = tokens[i], at(tokens, i - 1)
+        if token.text not in visible or prev.text in {".", "function", "new", "class", "@"}:
             continue
-        module, name = names[token.text]
+        module, name = visible[token.text]
         j = i + 1
         if name in {"*", "require"} and at(tokens, j).text == ".":
             name = at(tokens, j + 1).text
@@ -314,6 +321,45 @@ def calls(tokens, names, typed, top=True):
         if any(not part or part[0].text == "..." for part in actual):
             continue
         yield Fact("call", f"{module}#{name}", token.line, Call(len(actual), typed))
+
+
+def http_calls(path, tokens):
+    # Always traverse nested groups for explicit window.fetch and other HTTP APIs.
+    names = {"fetch": True}
+    if shadowed(tokens, names) or any(local == "fetch" for local, _, _ in imports(path, tokens)):
+        names.pop("fetch")
+    for tokens, i, visible in scoped_tokens(tokens, names):
+        owner = tokens[i].text
+        if i and tokens[i - 1].text == ".":
+            if owner != "fetch" or i < 2 or tokens[i - 2].text not in {"window", "globalThis"}:
+                continue
+        elif owner == "fetch" and "fetch" not in visible:
+            continue
+        if owner == "fetch":
+            j = i + 1
+        elif owner in {"app", "router", "axios"} and i + 2 < len(tokens) and tokens[i + 1].text == ".":
+            verb = tokens[i + 2].text.upper()
+            if verb not in {"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"}:
+                continue
+            j = i + 3
+            if owner == "axios":
+                j = skip_type_arguments(tokens, j)
+        else:
+            continue
+        if j >= len(tokens) or tokens[j].text != "(":
+            continue
+        args = arguments(tokens[j].children)
+        # Express app.get(name) with no handler reads an application setting.
+        if owner in {"app", "router"} and len(args) < 2:
+            continue
+        path = string(args[0]) if args else None
+        if not path:
+            continue
+        if owner == "fetch":
+            verb = fetch_method(args)
+        if verb:
+            kind = "request" if owner in {"fetch", "axios"} else "route"
+            yield kind, verb, path, tokens[i].line
 
 
 def symbols(path, tokens):

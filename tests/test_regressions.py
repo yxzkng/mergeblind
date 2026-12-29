@@ -30,3 +30,40 @@ class BindingRegressions(unittest.TestCase):
                      "from api import pay\ndef f():\n    from other import pay\n    pay(1)",
                      "def f():\n    pay(1)\n    from api import pay"]:
             self.assertFalse(changes("def pay(n): pass", "", code))
+
+
+class BrowserRegressions(unittest.TestCase):
+    def test_optional_environment_access(self):
+        for code in ["process.env?.PORT", "process.env?.['PORT']", "process?.env?.PORT",
+                     "import.meta.env?.PORT", 'import.meta.env?.["PORT"]']:
+            with self.subTest(code=code):
+                issue, = changes("PORT=", "OTHER=", code, source=".env.example", client="web.ts")
+                self.assertEqual(issue["rule"], "removed-env-key")
+        for code in ["process.env?.[key]", "delete process.env?.PORT", "process.env ? PORT : 0"]:
+            self.assertFalse(changes("PORT=", "OTHER=", code, source=".env.example", client="web.ts"))
+
+    def http(self, code):
+        return changes('@app.get("/orders")\ndef f(): pass', "", code, client="web.ts")
+
+    def test_user_fetch_is_not_http(self):
+        for code in ['const fetch = key => key; fetch("/orders")',
+                     'function fetch(x) {return x} fetch("/orders")',
+                     'function cache(fetch) {return fetch("/orders")}',
+                     'const cache = (fetch) => fetch("/orders");',
+                     'import {read as fetch} from "./cache"; fetch("/orders")']:
+            with self.subTest(code=code):
+                self.assertFalse(self.http(code))
+
+    def test_browser_fetch_outside_shadow(self):
+        for code in ['function cache(fetch){fetch("/orders")}\nfetch("/orders")',
+                     'const fetch = x => x;\nwindow.fetch("/orders")',
+                     'const cache = fetch => fetch("/orders");\nglobalThis.fetch("/orders")',
+                     'const cache = fetch => fetch("/orders")\nfetch("/orders")',
+                     'if (ok) {const fetch = fn; fetch("/orders")}\nfetch("/orders")']:
+            with self.subTest(code=code):
+                issue, = self.http(code)
+                self.assertEqual([e["line"] for e in issue["evidence"] if e["role"] == "New caller"], [2])
+
+    def test_fetch_with_explicit_undefined(self):
+        issue, = self.http('fetch("/orders", undefined)')
+        self.assertEqual(issue["key"], "GET /orders")

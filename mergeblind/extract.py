@@ -6,7 +6,7 @@ from pathlib import PurePosixPath
 from . import javascript
 from .symbols import Fact, python_symbols
 from .repo import ENV_TEMPLATES
-from .syntax import environment_reads, groups, javascript_calls, spring_routes
+from .syntax import environment_reads, groups, spring_routes
 
 
 ENV_NAME = re.compile(r"[A-Za-z_][A-Za-z_0-9]*")
@@ -102,7 +102,7 @@ def extract(filename, source):
         yield from javascript.symbols(path, tokens)
         if "env" in source:
             yield from env_facts(tokens, True)
-        for kind, verb, route, line in sorted(javascript_calls(tokens), key=lambda c: c[3]):
+        for kind, verb, route, line in sorted(javascript.http_calls(path, tokens), key=lambda c: c[3]):
             key = endpoint(verb, route)
             if key:
                 yield Fact(kind, key, line)
