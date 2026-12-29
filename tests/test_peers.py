@@ -22,7 +22,7 @@ class OpenPulls(unittest.TestCase):
         self.write_event()
 
     def test_independent_prs_break_together_and_post_one_comment(self):
-        api = Mock(side_effect=[[self.peer], [], {**self.pr, "state": "open"}, {}])
+        api = Mock(side_effect=[[self.peer], [], self.peer, {**self.pr, "state": "open"}, {}])
         with patch("mergeblind.github.github_api", return_value=api):
             self.assertEqual(run(self.env, "test"), 1)
         self.assertEqual(api.call_args_list[0].args, ("GET",
@@ -73,3 +73,25 @@ class OpenPulls(unittest.TestCase):
             with self.assertRaises(ScanError):
                 peer_limit(value)
         self.assertEqual(peer_limit("50"), 50)
+
+    def test_peer_change_before_publication_suppresses_post_and_patch(self):
+        from mergeblind.review import MARKER
+        existing = [{"id": 7, "user": test_github.BOT, "body": MARKER + "\nold"}]
+        for change in [dict(self.peer, state="closed"), dict(self.peer, base={"ref": "other"}),
+                       dict(self.peer, head={"sha": "c" * 40}), ApiError(404)]:
+            for comments in [[], existing]:
+                with self.subTest(change=change, update=bool(comments)):
+                    def request(method, path, body=None):
+                        if path.startswith("pulls?"):
+                            return [self.peer]
+                        if path.startswith("issues/17/comments?"):
+                            return comments
+                        if path == "pulls/12":
+                            if isinstance(change, Exception):
+                                raise change
+                            return change
+                        if path == "pulls/17":
+                            return dict(self.pr, state="open")
+                        self.fail(f"Unexpected request {method} {path}")
+                    with patch("mergeblind.github.github_api", return_value=request):
+                        self.assertEqual(run(self.env, "test"), 1)

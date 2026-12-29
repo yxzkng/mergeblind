@@ -49,14 +49,31 @@ def previous_comment(api, number):
         page += 1
 
 
-def publish(api, number, refs, body, mode, status):
+def peers_current(api, peers, base_ref):
+    """Recheck each reported head before writing. Do not post unverifiable results."""
+    for name, sha in peers.items():
+        try:
+            live = api("GET", "pulls/" + name.removeprefix("PR-"))
+            if (live["state"] != "open" or live["base"]["ref"] != base_ref
+                    or live["head"]["sha"] != sha):
+                return False
+        except (ApiError, OSError, ValueError, KeyError, TypeError, http.client.HTTPException):
+            return False
+    return True
+
+
+def publish(api, number, refs, body, mode, status, *, peers=None, base_ref=None):
     existing = previous_comment(api, number)
     if existing and existing["body"] == body:
         return "unchanged"
     if not existing and mode == "findings" and status == "clear":
         return "quiet"
     # A late run or manual rerun should not overwrite a newer result.
+    if peers and not peers_current(api, peers, base_ref):
+        return "stale"
     live = api("GET", f"pulls/{number}")
+    if base_ref and live["base"]["ref"] != base_ref:
+        return "stale"
     if live["state"] != "open" or any(live[key]["sha"] != sha for key, sha in refs.items()):
         return "stale"
     if existing:
@@ -141,7 +158,12 @@ def run(env, token):
     if (mode != "never" and same_repo and token
             and pr["user"]["login"] != "dependabot[bot]"):
         try:
-            result = publish(github_api(repo, token), number, refs, body, mode, status)
+            compared = {k: v for k, v in report["refs"].items() if k not in refs}
+            result = publish(github_api(repo, token), number, refs, body, mode, status,
+                             peers=compared, base_ref=pr["base"].get("ref"))
+            if result == "stale":
+                print("::warning::Comment skipped. PR state changed or could not be verified. "
+                      "The summary and gate describe the scanned commits.")
             print("PR comment · " + result)
         except ApiError as err:
             if err.status != 403:
